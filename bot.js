@@ -52,7 +52,7 @@ function moves(st, caps) {
 }
 
 function qs(st, a, b, d) {
-  if ((++nodes & 2047) === 0 && Date.now() > deadline) throw TIMEOUT;
+  if ((++nodes & 255) === 0 && Date.now() > deadline) throw TIMEOUT;
   const stand = evalSt(st);
   if (stand >= b) return stand;
   if (stand > a) a = stand;
@@ -67,7 +67,7 @@ function qs(st, a, b, d) {
 
 const key = s => s.b + s.t + s.c + s.e;
 function ab(st, d, a, b, ply) {
-  if ((++nodes & 2047) === 0 && Date.now() > deadline) throw TIMEOUT;
+  if ((++nodes & 255) === 0 && Date.now() > deadline) throw TIMEOUT;
   const chk = C.inChk(st);
   if (chk) d++;
   if (d <= 0 || ply > 40) return qs(st, a, b, 0);
