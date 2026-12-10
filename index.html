@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="tr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Arkadaşlarla Satranç</title>
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bg:#f6f4ef;--fg:#222;--l:#eeeed2;--d:#769656;--card:#fff;--ac:#2a6f4e;--bd:#d8d4c8}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1d1d1b;--fg:#eee;--card:#2a2a27;--l:#c9c9b0;--d:#5b7a43;--bd:#444}}
+:root[data-theme="dark"]{--bg:#1d1d1b;--fg:#eee;--card:#2a2a27;--l:#c9c9b0;--d:#5b7a43;--bd:#444}
+html,body{margin:0}
+body{background:var(--bg);color:var(--fg);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;padding:12px;display:flex;flex-direction:column;align-items:center;gap:10px}
+h1{font-size:20px;margin:4px 0}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:10px;width:min(94vw,480px)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+button,input{font:inherit;border-radius:8px;border:1px solid var(--bd);padding:8px 12px;background:var(--card);color:var(--fg)}
+button{background:var(--ac);color:#fff;border:0;cursor:pointer}
+button.sec{background:var(--card);color:var(--fg);border:1px solid var(--bd)}
+input{width:90px;text-transform:uppercase;letter-spacing:2px;text-align:center}
+#board{display:grid;grid-template-columns:repeat(8,1fr);grid-template-rows:repeat(8,1fr);width:min(94vw,480px);height:min(94vw,480px);border-radius:6px;overflow:hidden;touch-action:manipulation;user-select:none}
+.sq{min-width:0;min-height:0;overflow:hidden;display:flex;align-items:center;justify-content:center;font-size:calc(min(94vw,480px)/8*.78);line-height:1;position:relative;cursor:pointer}
+.sq.l{background:var(--l)}.sq.d{background:var(--d)}
+.sq.last{box-shadow:inset 0 0 0 100px rgba(246,246,105,.45)}
+.sq.sel{box-shadow:inset 0 0 0 100px rgba(80,160,255,.45)}
+.sq.chk{box-shadow:inset 0 0 0 100px rgba(255,60,60,.55)}
+.sq.tg::after{content:"";width:28%;height:28%;border-radius:50%;background:rgba(0,0,0,.28);position:absolute}
+.sq.tg.cap::after{width:88%;height:88%;background:none;border:5px solid rgba(0,0,0,.28)}
+.w{color:#fff;text-shadow:0 0 2px #000,0 0 2px #000,0 0 3px #000}
+.b{color:#111;text-shadow:0 0 1px #aaa}
+#st{font-weight:600}
+small{opacity:.7}
+</style></head>
+<body>
+<h1>♞ Arkadaşlarla Satranç</h1>
+<div class="card" id="lobby">
+ <div class="row"><button id="new">Yeni oyun aç</button><span>veya</span><input id="cd" maxlength="4" placeholder="KOD"><button id="join" class="sec">Katıl</button></div>
+ <small id="msg">Oyun açınca çıkan bağlantıyı arkadaşına gönder.</small>
+</div>
+<div class="card" id="info" hidden><div id="st"></div><small id="sub"></small></div>
+<div id="board" hidden></div>
+<div class="row" id="ctl" hidden><button class="sec" id="rs">Teslim ol</button><button class="sec" id="rst">Yeniden başlat</button><button class="sec" id="cp">Bağlantıyı kopyala</button></div>
+<script src="chess.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const PG={k:'♚',q:'♛',r:'♜',b:'♝',n:'♞',p:'♟'};
+let pid;try{pid=localStorage.pid||(localStorage.pid=Math.random().toString(36).slice(2)+Date.now().toString(36))}catch(e){pid=Math.random().toString(36).slice(2)}
+let ws,st=null,me=null,code='',hasOpp=false,sel=null,tg=[],want=null;
+const say=t=>$('msg').textContent=t;
+function send(o){if(ws&&ws.readyState===1)ws.send(JSON.stringify({...o,pid}))}
+function connect(){
+ ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host);
+ ws.onopen=()=>{const h=location.hash.slice(1).toUpperCase();const c=code||h;if(want==='new'){want=null;send({t:'create'})}else if(c)send({t:'join',code:c})};
+ ws.onmessage=e=>{const m=JSON.parse(e.data);
+  if(m.t==='err')return say(m.msg);
+  if(m.t==='state'){st=m.st;me=m.seat;code=m.code;hasOpp=m.hasOpp;if(location.hash.slice(1)!==code)location.hash=code;sel=null;tg=[];render()}};
+ ws.onclose=()=>setTimeout(connect,2000);
+}
+$('new').onclick=()=>{if(ws.readyState===1)send({t:'create'});else want='new'};
+$('join').onclick=()=>{const c=$('cd').value.trim().toUpperCase();if(c.length===4)send({t:'join',code:c})};
+$('rs').onclick=()=>send({t:'resign'});
+$('rst').onclick=()=>send({t:'reset'});
+$('cp').onclick=async()=>{try{await navigator.clipboard.writeText(location.href);$('cp').textContent='Kopyalandı ✓'}catch(e){prompt('Bağlantı:',location.href)}};
+function render(){
+ $('lobby').hidden=true;$('info').hidden=false;$('board').hidden=false;$('ctl').hidden=false;
+ const nm={w:'Beyaz',b:'Siyah'},chk=!st.res&&inChk(st);
+ $('st').textContent=st.res||((st.t===me?'Sıra sende':'Sıra: '+nm[st.t])+(chk?' — ŞAH!':''));
+ $('sub').textContent='Kod: '+code+' · Sen: '+(me?nm[me]:'izleyici')+(hasOpp?'':' · rakip bekleniyor (bağlantıyı gönder)');
+ const B=$('board');B.innerHTML='';const ks=chk?kingSq(st.b,st.t):-1;
+ for(let n=0;n<64;n++){const i=me==='b'?63-n:n,p=st.b[i],r=i>>3,c=i&7;
+  const d=document.createElement('div');d.className='sq '+((r+c)%2?'d':'l');
+  if(st.last.includes(i))d.classList.add('last');
+  if(i===sel)d.classList.add('sel');
+  if(i===ks)d.classList.add('chk');
+  if(tg.includes(i)){d.classList.add('tg');if(p!=='.')d.classList.add('cap')}
+  if(p!=='.'){d.textContent=PG[p.toLowerCase()];d.classList.add(col(p))}
+  d.onclick=()=>tap(i);B.appendChild(d)}}
+function tap(i){
+ if(!st||st.res||me!==st.t)return;
+ if(sel!==null&&tg.includes(i)){send({t:'move',from:sel,to:i});sel=null;tg=[];return}
+ if(col(st.b[i])===me){sel=i;tg=legal(st,i)}else{sel=null;tg=[]}
+ render()}
+connect();
+</script>
+</body></html>

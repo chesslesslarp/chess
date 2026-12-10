@@ -1,14 +1,15 @@
 const http = require('http'), fs = require('fs'), path = require('path');
 const { WebSocketServer } = require('ws');
-const C = require('./public/chess.js');
-const PUB = path.join(__dirname, 'public');
+const C = require('./chess.js');
+const PUB = __dirname;
+const OK = new Set(['/index.html', '/chess.js']);
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8' };
 
 const server = http.createServer((req, res) => {
   let f = decodeURIComponent(req.url.split('?')[0]);
   if (f === '/') f = '/index.html';
   const p = path.join(PUB, path.normalize(f));
-  if (!p.startsWith(PUB)) { res.writeHead(403); return res.end(); }
+  if (!OK.has(f)) { res.writeHead(404); return res.end('Bulunamadı'); }
   fs.readFile(p, (e, d) => {
     if (e) { res.writeHead(404); return res.end('Bulunamadı'); }
     res.writeHead(200, { 'Content-Type': types[path.extname(p)] || 'text/plain' });
