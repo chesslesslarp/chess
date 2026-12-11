@@ -84,6 +84,11 @@ button.sw{padding:5px 7px 5px 14px;border-radius:999px;color:var(--fg);font-weig
 .sw[aria-checked=true] .tr{background:linear-gradient(180deg,#4bd873,#2fa955)}
 .sw[aria-checked=true] .tr::after{transform:translateX(22px)}
 .pl span{flex:1;min-width:0}
+#inb{position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 10px);width:min(92vw,420px);z-index:9;padding:14px;border-radius:18px;display:flex;flex-direction:column;gap:10px;border:1px solid var(--gold);box-shadow:0 10px 40px rgba(0,0,0,.55);animation:inbIn .35s cubic-bezier(.2,.9,.3,1.2) both,inbPulse 1.6s ease-in-out .4s 3}
+#inb .it{display:flex;align-items:center;gap:10px;font-weight:700;font-size:16px}
+#inb .row button{flex:1}
+@keyframes inbIn{from{transform:translate(-50%,-40px);opacity:0}to{transform:translate(-50%,0);opacity:1}}
+@keyframes inbPulse{50%{box-shadow:0 10px 40px rgba(0,0,0,.55),0 0 0 6px rgba(240,200,120,.28)}}
 .clk{font:700 20px ui-monospace,monospace;font-variant-numeric:tabular-nums;padding:3px 10px;border-radius:10px;background:rgba(0,0,0,.28);border:1px solid var(--gbd);color:var(--mute)}
 .clk.run{color:var(--fg);border-color:var(--gold)}.clk.low{color:#ff8a73}
 .tcs button{padding:10px 4px}
@@ -98,6 +103,7 @@ button.sw{padding:5px 7px 5px 14px;border-radius:999px;color:var(--fg);font-weig
 <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></symbol>
 <symbol id="i-users" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8.5" r="3.2"/><path d="M3 19c.3-3 2.7-5 6-5s5.7 2 6 5"/><path d="M16 5.6a3 3 0 0 1 0 5.8M18 14.3c1.7.6 2.8 2.2 3 4.7"/></g></symbol>
 <symbol id="i-userplus" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="8.5" r="3.2"/><path d="M3.5 19c.4-3 2.9-5 6.5-5 1.2 0 2.3.2 3.2.7"/><path d="M18 14v6M15 17h6"/></g></symbol>
+<symbol id="i-bell" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15z"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0"/></g></symbol>
 <symbol id="i-copy" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5.5 15V7A2.5 2.5 0 0 1 8 4.5h8"/></g></symbol>
 <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
 <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
@@ -161,10 +167,14 @@ button.sw{padding:5px 7px 5px 14px;border-radius:999px;color:var(--fg);font-weig
   <div class="mg" id="fm"></div></div>
  <div class="sheet glass" id="pFp" hidden><div class="ph"><span>ARKADAŞLARLA OYNA</span><button class="sec x" data-x aria-label="Kapat"><svg class="ic"><use href="#i-x"/></svg></button></div>
   <div class="hd">Süre</div><div class="seg tcs"></div><div id="lfp"></div><div class="mg">Davet edince oyun açılır ve arkadaşına bildirim gider.</div></div>
- <div class="sheet glass" id="pInv" hidden><div class="ph"><span>DAVET</span><button class="sec x" data-x aria-label="Kapat"><svg class="ic"><use href="#i-x"/></svg></button></div>
-  <p id="invt"></p><div class="row"><button id="invj">Katıl</button><button class="sec" data-x>Reddet</button></div></div>
+
  <div class="sheet glass" id="pAdm" hidden><div class="ph"><span>YÖNETİCİ</span><button class="sec x" data-x aria-label="Kapat"><svg class="ic"><use href="#i-x"/></svg></button></div>
   <p>Bot erişimi verilecek hesapları aç.</p><div id="ladm"></div></div>
+</div>
+
+<div class="glass" id="inb" role="alert" hidden>
+ <div class="it"><svg class="ic"><use href="#i-bell"/></svg><span id="invt"></span></div>
+ <div class="row"><button id="invj">Kabul et</button><button class="sec" id="invn">Reddet</button></div>
 </div>
 
 <div id="pr" hidden>
@@ -227,12 +237,13 @@ function connect(){
    case'social':acct=m.me;friends=m.friends;reqs=m.reqs;persist=m.persist;drawSocial();return;
    case'note':$('fm').textContent=m.msg;return;
    case'users':drawAdm(m.list);return;
-   case'invited':inv=m;$('invt').textContent=m.from+' seni oyuna davet ediyor.';pop('pInv');return;
+   case'invited':showInv(m);return;
    case'err':code='';inviteQ=null;pop('pPlay');say(m.msg);return;
    case'gnote':flash(m.msg);return;
    case'state':{const same=st&&m.st.b===st.b&&m.st.t===st.t;st=m.st;me=m.seat;code=m.code;hasOpp=m.hasOpp;names=m.names;bot=m.bot;
     ck={tc:st.tc||0,tm:st.tm,ts:st.ts,t:st.t,on:!!(st.tc&&st.ts!=null&&!st.res)};off=m.now-Date.now();rmS=m.rm||{};
     if(promoQ&&(!same||st.res))closePromo();
+    if(inv&&inv.code===code)hideInv();
     try{sessionStorage.joined=code}catch(e){}
     if(location.hash.slice(1)!==code)location.hash=code;
     if(!same){sel=null;tg=[]}pop(null);show('game');render();
@@ -271,7 +282,19 @@ function drawAdm(list){
   s.onclick=()=>{u.bot=!u.bot;s.setAttribute('aria-checked',u.bot);send({t:'setbot',id:u.id,on:u.bot})};r.append(s);L.append(r)});
  if(!list.length)L.append(el('p',0,'Henüz başka hesap yok.'))}
 function invite(id){if(code){send({t:'invite',id});pop(null)}else{inviteQ=id;go({t:'create',tc:tcSel})}}
-$('invj').onclick=()=>{if(inv){const c=inv.code;inv=null;go({t:'join',code:c})}};
+// --- davet bildirimi: kalıcı çubuk + titreşim + ses + sekme başlığı
+let invTi=0,title0=document.title;
+function showInv(m){
+ inv=m;$('invt').textContent=m.from+' seni düelloya davet ediyor!';$('inb').hidden=false;
+ const a=$('inb');a.style.animation='none';void a.offsetWidth;a.style.animation='';
+ try{navigator.vibrate&&navigator.vibrate([250,120,250,120,400])}catch(e){}
+ try{const A=new(window.AudioContext||window.webkitAudioContext)(),g=A.createGain();g.connect(A.destination);g.gain.value=.12;
+  [660,880].forEach((f,i)=>{const o=A.createOscillator();o.frequency.value=f;o.connect(g);o.start(A.currentTime+i*.18);o.stop(A.currentTime+i*.18+.15)})}catch(e){}
+ try{if(document.hidden&&window.Notification&&Notification.permission==='granted')new Notification('Düello daveti',{body:m.from+' seni düelloya davet ediyor!'})}catch(e){}
+ clearInterval(invTi);let n=0;invTi=setInterval(()=>{document.title=n++%2?title0:'⚔ DÜELLO DAVETİ!';if(n>12||$('inb').hidden){clearInterval(invTi);document.title=title0}},900)}
+function hideInv(){clearInterval(invTi);document.title=title0;$('inb').hidden=true;inv=null}
+$('invj').onclick=()=>{if(inv){const c=inv.code;hideInv();go({t:'join',code:c})}};
+$('invn').onclick=()=>{send({t:'invno'});hideInv()};
 $('pf').onclick=()=>{drawProf();pop('pProf')};
 $('fr').onclick=()=>{drawFr();pop('pFr')};
 $('bfr').onclick=()=>{drawFp();pop('pFp')};

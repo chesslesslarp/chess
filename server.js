@@ -86,6 +86,14 @@ function mkSess(k) {
 
 // ---------- Çevrimiçi durum, arkadaşlar ----------
 const online = new Map(); // kullanıcı anahtarı -> Set(ws)
+const pendInv = new Map(); // davet edilen kullanıcı -> son bekleyen davet (çevrimdışıyken/yeniden bağlanınca da ulaşsın)
+const INV_TTL = 10 * 60e3;
+function sendInvite(k, ws) { // varsa geçerli daveti bu bağlantıya iletir
+  const p = pendInv.get(k); if (!p) return;
+  const r = rooms.get(p.code);
+  if (!r || r.k || Date.now() - p.ts > INV_TTL) return pendInv.delete(k);
+  ws.send(JSON.stringify({ t: 'invited', from: p.from, code: p.code }));
+}
 const isOn = k => (online.get(k) || { size: 0 }).size > 0;
 const brief = id => { const x = DB.users[DB.ids[id]]; return x && { id: x.id, u: x.u, on: isOn(DB.ids[id]) }; };
 const social = k => { const x = DB.users[k]; return JSON.stringify({ t: 'social', persist: PERSIST, me: { u: x.u, id: x.id, admin: x.admin }, friends: x.fr.map(brief).filter(Boolean), reqs: x.req.map(brief).filter(Boolean) }); };
@@ -107,6 +115,7 @@ function attach(ws, k, tok) {
   ws.send(JSON.stringify({ t: 'auth', token: tok }));
   if (first) presence(k);
   ws.send(social(k));
+  sendInvite(k, ws);
 }
 function detach(ws) {
   const k = ws.user; if (!k) return;
@@ -267,7 +276,13 @@ wss.on('connection', (ws, req) => {
     if (m.t === 'invite') {
       const id = String(m.id), fk = DB.ids[id];
       if (!ws.room || !fk || !me.fr.includes(id)) return;
-      for (const w of online.get(fk) || []) w.send(JSON.stringify({ t: 'invited', from: me.u, code: ws.code }));
+      pendInv.set(fk, { from: me.u, fromKey: k, code: ws.code, ts: Date.now() });
+      for (const w of online.get(fk) || []) sendInvite(fk, w);
+      return;
+    }
+    if (m.t === 'invno') { // davet reddedildi
+      const p = pendInv.get(k); pendInv.delete(k);
+      if (p) for (const w of online.get(p.fromKey) || []) w.send(JSON.stringify({ t: 'gnote', msg: me.u + ' daveti reddetti.' }));
       return;
     }
     if (m.t === 'users' && me.admin)
@@ -286,7 +301,7 @@ wss.on('connection', (ws, req) => {
       rooms.set(c, { st, w: ws.pid, k: '', nm: {}, socks: new Set(), seen: Date.now(), hist: [key(st)], moves: [], reps: new Map([[C.rkey(st), 1]]), rm: { w: false, b: false }, lo: { w: -1, b: -1 }, timer: null, busy: false });
       return enter(ws, c);
     }
-    if (m.t === 'join') { ws.bot = !!m.bot; return enter(ws, String(m.code || '').replace(/\D/g, '').slice(0, 3)); }
+    if (m.t === 'join') { pendInv.delete(k); ws.bot = !!m.bot; return enter(ws, String(m.code || '').replace(/\D/g, '').slice(0, 3)); }
     if (m.t === 'bot') { if (canBot(ws)) { ws.bot = !!m.on; if (ws.room) push(ws.room); } return; }
     if (m.t === 'leave') { if (ws.room) { ws.room.socks.delete(ws); ws.room = null; } return; }
     const r = ws.room; if (!r) return;
