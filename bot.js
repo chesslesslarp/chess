@@ -1,125 +1,93 @@
-// Satranç motoru: alfa-beta + iteratif derinleşme + sessizlik araması. Worker thread içinde çalışır.
-const { isMainThread, parentPort } = require('worker_threads');
+// Bot motoru: Stockfish (WASM) kullanır; yüklenemezse basit bir yedek motora düşer.
+// Sunucu bu dosyayı worker olarak çalıştırır: {id, st, ms, hist, moves} alır, {id, r:[from,to,terfi]|null} döner.
+const { parentPort } = require('worker_threads');
 const C = require('./chess.js');
+
+const KIND = process.env.BOT_ENGINE || 'lite-single'; // en güçlüsü için: single (büyük ağ, ~100 MB bellek)
+const HASH = +process.env.BOT_HASH || 64;              // MB
+
+// ---------- Stockfish ----------
+let eng = null, ready = null, waiter = null, chain = Promise.resolve();
+const sq = i => 'abcdefgh'[i & 7] + (8 - (i >> 3));
+const idx = s => 'abcdefgh'.indexOf(s[0]) + (8 - +s[1]) * 8;
+
+function cmd(c) { eng.stdin.write(c + '\n'); }
+function until(re, ms) {
+  return new Promise((res, rej) => {
+    const t = setTimeout(() => { waiter = null; rej(new Error('zaman aşımı: ' + re)); }, ms);
+    waiter = { re, res: m => { clearTimeout(t); waiter = null; res(m); }, rej: e => { clearTimeout(t); waiter = null; rej(e); } };
+  });
+}
+function kill() { try { eng && eng.kill(); } catch {} eng = null; ready = null; }
+function boot() {
+  return (async () => {
+    const path = require('stockfish').findEngine(KIND);
+    const child = eng = require('child_process').spawn(process.execPath, [path], { stdio: ['pipe', 'pipe', 'ignore'] });
+    require('readline').createInterface({ input: child.stdout }).on('line', l => { if (waiter) { const m = waiter.re.exec(l); if (m) waiter.res(m); } });
+    child.on('exit', () => { if (eng === child) { eng = null; ready = null; } if (waiter) waiter.rej(new Error('motor kapandı')); });
+    child.on('error', e => { if (waiter) waiter.rej(e); });
+    cmd('uci'); await until(/^uciok/, 30000);
+    cmd('setoption name Hash value ' + HASH);
+    cmd('setoption name Threads value 1');
+    cmd('setoption name Skill Level value 20');   // en yüksek seviye
+    cmd('isready'); await until(/^readyok/, 30000);
+  })();
+}
+function fen(st) {
+  let f = '';
+  for (let r = 0; r < 8; r++) {
+    let e = 0;
+    for (let c = 0; c < 8; c++) { const p = st.b[r * 8 + c]; if (p === '.') e++; else { if (e) f += e; e = 0; f += p; } }
+    f += (e || '') + (r < 7 ? '/' : '');
+  }
+  return f + ' ' + st.t + ' ' + (st.c || '-') + ' ' + (st.e >= 0 ? sq(st.e) : '-') + ' ' + (st.hm || 0) + ' ' + (1 + ((st.pl || 0) >> 1));
+}
+function movetime(st, ms) {
+  if (!st.tc) return ms;
+  const left = st.ts != null ? st.tm[st.t] - (Date.now() - st.ts) : st.tm[st.t];
+  return Math.max(60, Math.min(ms, left / (left < 5000 ? 30 : 22)));
+}
+async function stockfish(j) {
+  if (!ready) ready = boot();
+  await ready;
+  const st = j.st;
+  cmd(Array.isArray(j.moves) ? 'position startpos' + (j.moves.length ? ' moves ' + j.moves.join(' ') : '') : 'position fen ' + fen(st));
+  cmd('go movetime ' + Math.round(movetime(st, j.ms)));
+  const m = await until(/^bestmove (\S+)/, j.ms + 15000);
+  const u = m[1];
+  if (!u || u === '(none)') return null;
+  return [idx(u.slice(0, 2)), idx(u.slice(2, 4)), u[4]];
+}
+
+// ---------- Yedek motor (Stockfish açılmazsa) ----------
 const V = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 0 };
-const INF = 1e6, MATE = 100000, TIMEOUT = { t: 1 };
-let nodes = 0, deadline = 0, TT = new Map();
-const cen = i => 6 - (Math.abs((i >> 3) - 3.5) + Math.abs((i & 7) - 3.5));
-
-function evalSt(st) {
-  let w = 0, bl = 0, np = 0, wk = 0, bk = 0;
-  for (let i = 0; i < 64; i++) {
-    const p = st.b[i]; if (p === '.') continue;
-    const t = p.toLowerCase(), isW = p === p.toUpperCase(), r = i >> 3, c = i & 7;
-    if (t !== 'p' && t !== 'k') np += V[t];
-    let v = V[t];
-    if (t === 'p') v += (isW ? 7 - r : r) * 8 + (c === 3 || c === 4 ? 6 : 0);
-    else if (t === 'n') v += cen(i) * 10;
-    else if (t === 'b') v += cen(i) * 5;
-    else if (t === 'q') v += cen(i) * 2;
-    else if (t === 'k') { if (isW) wk = i; else bk = i; }
-    if (isW) w += v; else bl += v;
-  }
-  const end = np < 2600;
-  for (const [k, isW] of [[wk, true], [bk, false]]) {
-    const r = k >> 3, c = k & 7;
-    const s = end ? cen(k) * 10 : -cen(k) * 10 + ((isW ? r === 7 : r === 0) && (c <= 2 || c >= 6) ? 25 : 0);
-    if (isW) w += s; else bl += s;
-  }
-  let d = w - bl;
-  if (end && Math.abs(d) > 250) { // kazanan taraf: rakip şahı kenara sıkıştır, kendi şahını yaklaştır
-    const lk = d > 0 ? bk : wk, kd = Math.abs((wk >> 3) - (bk >> 3)) + Math.abs((wk & 7) - (bk & 7));
-    d += (d > 0 ? 1 : -1) * ((6 - cen(lk)) * 10 + (14 - kd) * 4);
-  }
-  return st.t === 'w' ? d : -d;
-}
-
-function moves(st, caps) {
-  const out = [], me = st.t, opp = me === 'w' ? 'b' : 'w';
-  for (let s = 0; s < 64; s++) {
-    if (C.col(st.b[s]) !== me) continue;
-    const pc = st.b[s].toLowerCase();
-    for (const t of C.gen(st, s)) {
-      const x = st.b[t], cap = x !== '.' || (pc === 'p' && t === st.e);
-      const promo = pc === 'p' && ((t >> 3) === 0 || (t >> 3) === 7);
-      if (caps && !cap && !promo) continue;
-      const n = C.mv(st, s, t);
-      if (C.atk(n.b, C.kingSq(n.b, me), opp)) continue;
-      out.push({ s, t, n, o: (cap ? 1000 + 10 * V[x === '.' ? 'p' : x.toLowerCase()] - V[pc] / 10 : 0) + (promo ? 900 : 0) });
-    }
-  }
-  return out;
-}
-
-function qs(st, a, b, d) {
-  if ((++nodes & 255) === 0 && Date.now() > deadline) throw TIMEOUT;
-  const stand = evalSt(st);
-  if (stand >= b) return stand;
-  if (stand > a) a = stand;
-  if (d > 6) return stand;
-  for (const m of moves(st, true).sort((x, y) => y.o - x.o)) {
-    const sc = -qs(m.n, -b, -a, d + 1);
-    if (sc >= b) return sc;
-    if (sc > a) a = sc;
-  }
+const material = b => { let s = 0; for (let i = 0; i < 64; i++) { const p = b[i]; if (p !== '.') s += (C.col(p) === 'w' ? 1 : -1) * V[p.toLowerCase()]; } return s; };
+const movesOf = st => { const o = []; for (let i = 0; i < 64; i++) if (C.col(st.b[i]) === st.t) for (const t of C.legal(st, i)) o.push([i, t]); return o; };
+function nega(st, d, a, b) {
+  const ms = movesOf(st);
+  if (!ms.length) return C.inChk(st) ? -99000 - d : 0;
+  if (!d) return (st.t === 'w' ? 1 : -1) * material(st.b);
+  ms.sort((x, y) => (V[(st.b[y[1]] || '.').toLowerCase()] || 0) - (V[(st.b[x[1]] || '.').toLowerCase()] || 0));
+  for (const [f, t] of ms) { const s = -nega(C.mv(st, f, t), d - 1, -b, -a); if (s >= b) return s; if (s > a) a = s; }
   return a;
 }
-
-const key = s => s.b + s.t + s.c + s.e;
-function ab(st, d, a, b, ply) {
-  if ((++nodes & 255) === 0 && Date.now() > deadline) throw TIMEOUT;
-  const chk = C.inChk(st);
-  if (chk) d++;
-  if (d <= 0 || ply > 40) return qs(st, a, b, 0);
-  const k = key(st), e = TT.get(k);
-  let hm = null;
-  if (e) {
-    hm = e.m;
-    if (e.d >= d) { if (e.f === 0 || (e.f === 1 && e.v >= b) || (e.f === 2 && e.v <= a)) return e.v; }
-  }
-  const ms = moves(st);
-  if (!ms.length) return chk ? -MATE + ply : 0;
-  if (hm) for (const m of ms) if (m.s === hm[0] && m.t === hm[1]) m.o += 1e5;
-  ms.sort((x, y) => y.o - x.o);
-  const a0 = a; let bm = null;
-  for (const m of ms) {
-    const sc = -ab(m.n, d - 1, -b, -a, ply + 1);
-    if (sc > a) { a = sc; bm = [m.s, m.t]; if (a >= b) break; }
-  }
-  if (TT.size > 300000) TT.clear();
-  TT.set(k, { d, v: a, f: a >= b ? 1 : a <= a0 ? 2 : 0, m: bm || hm });
-  return a;
-}
-
-function bestMove(st, ms, hist) {
-  deadline = Date.now() + ms; nodes = 0; TT = new Map();
-  const root = moves(st);
-  if (!root.length) return null;
-  let best = [root[0].s, root[0].t];
-  if (root.length === 1) return best;
-  const H = new Map(); for (const h of hist || []) H.set(h, (H.get(h) || 0) + 1);
-  for (let d = 1; d <= 40; d++) {
-    root.sort((x, y) => y.o - x.o);
-    let a = -INF, bm = null;
-    try {
-      for (const m of root) {
-        let sc = -ab(m.n, d - 1, -INF, -a, 1);
-        sc -= (H.get(key(m.n)) || 0) * 60; // tekrar eden pozisyondan kaçın
-        m.sc = sc;
-        if (sc > a) { a = sc; bm = m; }
-      }
-    } catch (e) { if (e !== TIMEOUT) throw e; break; }
-    best = [bm.s, bm.t];
-    for (const m of root) m.o = m === bm ? 1e7 : m.sc;
-    if (a > MATE - 100) break;
-  }
+function fallback(st) {
+  let best = null, bs = -Infinity;
+  for (const [f, t] of movesOf(st)) { const s = -nega(C.mv(st, f, t), 2, -Infinity, Infinity) + Math.random(); if (s > bs) { bs = s; best = [f, t, 'q']; } }
   return best;
 }
 
-if (!isMainThread) {
-  parentPort.on('message', ({ id, st, ms, hist }) => {
-    let r = null; try { r = bestMove(st, ms, hist); } catch (e) { console.error('bot hata', e); }
-    parentPort.postMessage({ id, r });
-  });
+// ---------- Ana döngü ----------
+async function solve(j) {
+  let r = null;
+  try { r = await stockfish(j); }
+  catch (e) {
+    console.error('Stockfish hatası, yedek motor kullanılıyor:', e.message);
+    kill();
+  }
+  if (!r || !C.legal(j.st, r[0]).includes(r[1])) r = fallback(j.st); // geçersiz ya da yoksa yedek
+  return r;
 }
-module.exports = { bestMove };
+parentPort.on('message', j => {
+  chain = chain.then(() => solve(j)).then(r => parentPort.postMessage({ id: j.id, r }), e => { console.error('bot', e); parentPort.postMessage({ id: j.id, r: null }); });
+});

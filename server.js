@@ -7,7 +7,7 @@ const OK = new Set(['/index.html', '/chess.js']);
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8' };
 
 const BOT_IPS = new Set((process.env.BOT_IPS || '').split(',').map(s => s.trim()).filter(Boolean)); // ek: IP ile bot izni
-const BOT_MS = +process.env.BOT_MS || 1500;
+const BOT_MS = +process.env.BOT_MS || 3000;
 const ADMIN_USER = 'kwnan_1', ADMIN_KEY = process.env.ADMIN_KEY || '';
 const RURL = process.env.UPSTASH_REDIS_REST_URL, RTOK = process.env.UPSTASH_REDIS_REST_TOKEN, PERSIST = !!(RURL && RTOK);
 const ipOf = req => {
@@ -141,9 +141,9 @@ function startWorker() {
   worker.on('exit', () => { for (const f of jobs.values()) f(null); jobs.clear(); setTimeout(startWorker, 1000); });
 }
 startWorker();
-const think = (st, hist) => new Promise(res => {
+const think = (st, hist, moves) => new Promise(res => {
   const id = ++jid; jobs.set(id, res);
-  try { worker.postMessage({ id, st, ms: BOT_MS, hist }); } catch { jobs.delete(id); res(null); }
+  try { worker.postMessage({ id, st, ms: BOT_MS, hist, moves }); } catch { jobs.delete(id); res(null); }
 });
 
 // ---------- Odalar ----------
@@ -153,20 +153,64 @@ const seatOf = (r, pid) => r.w === pid ? 'w' : r.k === pid ? 'b' : null;
 const key = s => s.b + s.t + s.c + s.e;
 const who = (r, c) => { const n = r.nm[c === 'w' ? r.w : r.k]; return (c === 'w' ? 'Beyaz' : 'Siyah') + (n ? ' (' + n + ')' : ''); };
 const view = (r, s) => JSON.stringify({
-  t: 'state', code: s.code, st: { ...r.st, w: '', k: '' }, seat: seatOf(r, s.pid), hasOpp: !!r.k,
+  t: 'state', code: s.code, now: Date.now(), rm: r.rm, st: { ...r.st, w: '', k: '' }, seat: seatOf(r, s.pid), hasOpp: !!r.k,
   names: { w: r.nm[r.w] || '', b: r.nm[r.k] || '' }, bot: canBot(s) ? s.bot : undefined
 });
 function push(r) {
   r.seen = Date.now();
+  arm(r);
   for (const s of r.socks) s.send(view(r, s));
   maybeBot(r);
 }
-function applyMove(r, f, t) {
+// ---------- Saat ----------
+function stop(st) { // saat çalışıyorsa geçen süreyi düş ve durdur
+  if (st.tc && st.ts != null) { st.tm = { ...st.tm, [st.t]: Math.max(0, st.tm[st.t] - (Date.now() - st.ts)) }; st.ts = null; }
+}
+function arm(r) { // sıradaki oyuncunun süresi bitince oyunu bitir
+  clearTimeout(r.timer);
+  const st = r.st; if (st.res || !st.tc || st.ts == null) return;
+  r.timer = setTimeout(() => timeout(r), Math.max(0, st.tm[st.t] - (Date.now() - st.ts)) + 20);
+}
+function timeout(r) {
+  const st = r.st; if (st.res || !st.tc || st.ts == null) return;
+  if (st.tm[st.t] - (Date.now() - st.ts) > 0) return arm(r);
+  const lose = st.t, win = lose === 'w' ? 'b' : 'w';
+  r.st = { ...st, tm: { ...st.tm, [lose]: 0 }, ts: null, dr: '',
+    res: C.canMate(st.b, win) ? who(r, win) + ' kazandı — süre doldu.' : 'Berabere — süre doldu ama rakipte mat için yeterli taş yok.' };
+  push(r);
+}
+function acceptDraw(r) { stop(r.st); r.st.dr = ''; r.st.res = 'Berabere — beraberlik kabul edildi.'; push(r); }
+function newGame(r, swap) {
+  const tc = r.st.tc || 0;
+  if (swap && r.k) [r.w, r.k] = [r.k, r.w];
+  r.st = C.fresh(r.w, tc); r.st.k = r.k;
+  r.hist = [key(r.st)]; r.moves = []; r.reps = new Map([[C.rkey(r.st), 1]]); r.rm = { w: false, b: false }; r.lo = { w: -1, b: -1 };
+  push(r);
+}
+const gnote = (ws, msg) => ws.send(JSON.stringify({ t: 'gnote', msg }));
+
+function applyMove(r, f, t, pr) {
   const st = r.st;
   if (st.res || !C.legal(st, f).includes(t)) return false;
-  const n = C.mv(st, f, t);
+  const now = Date.now();
+  let tm = st.tm;
+  if (st.tc && st.ts != null) {
+    const left = st.tm[st.t] - (now - st.ts);
+    if (left <= 0) { timeout(r); return false; }
+    tm = { ...st.tm, [st.t]: left };
+  }
+  const n = C.mv(st, f, t, pr);
+  const sqn = i => 'abcdefgh'[i & 7] + (8 - (i >> 3));
+  r.moves.push(sqn(f) + sqn(t) + (st.b[f].toLowerCase() === 'p' && ((t >> 3) === 0 || (t >> 3) === 7) ? (/^[qrbn]$/.test(pr) ? pr : 'q') : ''));
+  n.tm = tm;
+  n.ts = n.tc && n.pl >= 2 ? now : null; // saat, iki taraf birer hamle yapınca başlar
+  const k = C.rkey(n), cnt = (r.reps.get(k) || 0) + 1; r.reps.set(k, cnt);
   if (!C.hasMove(n))
     n.res = C.inChk(n) ? who(r, n.t === 'w' ? 'b' : 'w') + ' kazandı — şah mat!' : 'Pat — berabere.';
+  else if (C.insufficient(n.b)) n.res = 'Berabere — yetersiz taş, mat mümkün değil.';
+  else if (cnt >= 3) n.res = 'Berabere — aynı pozisyon üç kez tekrarlandı.';
+  else if (n.hm >= 100) n.res = 'Berabere — 50 hamle kuralı (piyon hamlesi ve taş alma yok).';
+  if (n.res) n.ts = null;
   r.st = n; r.hist.push(key(n)); push(r);
   return true;
 }
@@ -176,11 +220,11 @@ function maybeBot(r) {
   if (!s) return;
   r.busy = true;
   const st = r.st, t0 = Date.now();
-  think(st, r.hist).then(async mv => {
+  think(st, r.hist, [...r.moves]).then(async mv => {
     await new Promise(z => setTimeout(z, Math.max(0, 700 - (Date.now() - t0))));
     r.busy = false;
     if (r.st !== st) return maybeBot(r);
-    if (mv) applyMove(r, mv[0], mv[1]);
+    if (mv) applyMove(r, mv[0], mv[1], mv[2]);
   });
 }
 function enter(ws, code) {
@@ -237,8 +281,9 @@ wss.on('connection', (ws, req) => {
     if (m.t === 'create') {
       let c; ws.bot = false; // maç başında bot kapalı
       do { c = String(Math.floor(Math.random() * 1000)).padStart(3, '0'); } while (rooms.has(c));
-      const st = C.fresh(ws.pid);
-      rooms.set(c, { st, w: ws.pid, k: '', nm: {}, socks: new Set(), seen: Date.now(), hist: [key(st)], busy: false });
+      const tc = [180, 300, 600].includes(m.tc | 0) ? m.tc | 0 : 0;
+      const st = C.fresh(ws.pid, tc);
+      rooms.set(c, { st, w: ws.pid, k: '', nm: {}, socks: new Set(), seen: Date.now(), hist: [key(st)], moves: [], reps: new Map([[C.rkey(st), 1]]), rm: { w: false, b: false }, lo: { w: -1, b: -1 }, timer: null, busy: false });
       return enter(ws, c);
     }
     if (m.t === 'join') { ws.bot = !!m.bot; return enter(ws, String(m.code || '').replace(/\D/g, '').slice(0, 3)); }
@@ -247,13 +292,28 @@ wss.on('connection', (ws, req) => {
     const r = ws.room; if (!r) return;
     const seat = seatOf(r, ws.pid), st = r.st;
     if (m.t === 'move') {
-      const f = m.from | 0, t = m.to | 0;
-      if (!seat || st.res || seat !== st.t || f < 0 || f > 63 || !applyMove(r, f, t))
+      const f = m.from | 0, t = m.to | 0, pr = /^[qrbn]$/.test(m.promo) ? m.promo : 'q';
+      if (!seat || st.res || seat !== st.t || f < 0 || f > 63 || !applyMove(r, f, t, pr))
         ws.send(view(r, ws)); // istemci geride kaldıysa güncel durumu geri gönder
     } else if (m.t === 'resign' && seat && !st.res) {
+      stop(st); st.dr = '';
       st.res = who(r, seat === 'w' ? 'b' : 'w') + ' kazandı — rakip teslim oldu.'; push(r);
-    } else if (m.t === 'reset' && seat) {
-      r.st = C.fresh(r.w); r.st.k = r.k; r.hist = [key(r.st)]; push(r);
+    } else if (m.t === 'draw' && seat && r.k && !st.res) {
+      const opp = seat === 'w' ? 'b' : 'w';
+      if (st.dr === opp) return acceptDraw(r); // ikisi de teklif etti
+      if (st.dr === seat) return;
+      if ([...r.socks].some(x => x.bot && canBot(x) && seatOf(r, x.pid) === opp)) return gnote(ws, 'Bot beraberlik kabul etmez.');
+      if (st.pl <= r.lo[seat]) return gnote(ws, 'Her hamlede en fazla bir kez teklif edebilirsin.');
+      r.lo[seat] = st.pl; st.dr = seat; push(r);
+    } else if (m.t === 'drawyes' && seat && !st.res && st.dr && st.dr !== seat) {
+      acceptDraw(r);
+    } else if (m.t === 'drawno' && seat && !st.res && st.dr && st.dr !== seat) {
+      st.dr = ''; push(r);
+    } else if (m.t === 'rematch' && seat && r.k && st.res) {
+      r.rm[seat] = true;
+      if (r.rm.w && r.rm.b) newGame(r, true); else push(r); // ikisi de isteyince renkler değişir
+    } else if (m.t === 'reset' && seat && !r.k) {
+      newGame(r, false); // rakip yokken oyunu baştan başlat
     }
   });
   ws.on('close', () => detach(ws));
@@ -263,7 +323,7 @@ setInterval(() => { // ölü bağlantıları temizle, Render'ın boşta kesmesin
   for (const ws of wss.clients) { if (!ws.alive) { ws.terminate(); continue; } ws.alive = false; ws.ping(); }
 }, 25000);
 setInterval(() => { // 2 saattir boş odaları sil
-  for (const [c, r] of rooms) if (!r.socks.size && Date.now() - r.seen > 2 * 3600e3) rooms.delete(c);
+  for (const [c, r] of rooms) if (!r.socks.size && Date.now() - r.seen > 2 * 3600e3) { clearTimeout(r.timer); rooms.delete(c); }
 }, 600e3);
 
 const PORT = process.env.PORT || 3000;

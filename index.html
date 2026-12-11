@@ -40,7 +40,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--sel);outline-of
 .logo h1{font:700 44px/1.1 Georgia,"Iowan Old Style",serif;letter-spacing:.05em;margin:4px 0 0}
 .card{border-radius:20px;padding:14px;width:100%;box-sizing:border-box;display:flex;flex-direction:column;gap:10px}
 .seg{display:flex;gap:8px}.seg button{flex:1}.seg button.on{background:var(--gd);color:#2b1a08;border-color:rgba(255,240,200,.6)}
-#ov{position:fixed;inset:0;background:rgba(0,0,0,.58);display:flex;align-items:center;justify-content:center;padding:16px;z-index:5}
+#ov,#pr{position:fixed;inset:0;background:rgba(0,0,0,.58);display:flex;align-items:center;justify-content:center;padding:16px;z-index:5}
 .sheet{width:min(92vw,420px);max-height:86vh;overflow:auto;border-radius:22px;padding:18px;box-sizing:border-box;display:flex;flex-direction:column;gap:12px}
 .ph{display:flex;align-items:center;justify-content:space-between;font:700 20px Georgia,serif;letter-spacing:.08em}
 .x{width:38px;height:38px;padding:0;border-radius:50%}
@@ -83,6 +83,14 @@ button.sw{padding:5px 7px 5px 14px;border-radius:999px;color:var(--fg);font-weig
 .tr::after{content:"";position:absolute;top:2px;left:2px;width:24px;height:24px;border-radius:50%;background:linear-gradient(180deg,#fff,#e7e0d2);box-shadow:0 2px 6px rgba(0,0,0,.5),inset 0 1px 0 #fff;transition:transform .22s cubic-bezier(.3,1.4,.5,1)}
 .sw[aria-checked=true] .tr{background:linear-gradient(180deg,#4bd873,#2fa955)}
 .sw[aria-checked=true] .tr::after{transform:translateX(22px)}
+.pl span{flex:1;min-width:0}
+.clk{font:700 20px ui-monospace,monospace;font-variant-numeric:tabular-nums;padding:3px 10px;border-radius:10px;background:rgba(0,0,0,.28);border:1px solid var(--gbd);color:var(--mute)}
+.clk.run{color:var(--fg);border-color:var(--gold)}.clk.low{color:#ff8a73}
+.tcs button{padding:10px 4px}
+#dbar{flex-direction:row;align-items:center;justify-content:space-between;flex-wrap:wrap}
+#dbar span{font-weight:600}
+.pgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.pk{font:44px/1 "Segoe UI Symbol","Noto Sans Symbols 2","DejaVu Sans",serif;padding:10px 0}
 </style></head>
 <body>
 <canvas id="dust" aria-hidden="true"></canvas>
@@ -124,15 +132,17 @@ button.sw{padding:5px 7px 5px 14px;border-radius:999px;color:var(--fg);font-weig
 <main id="game" hidden>
  <header><button class="sec pill" id="lv"><svg class="ic"><use href="#i-back"/></svg>Menü</button><span class="code"><span id="cc"></span><i id="dot"></i></span></header>
  <div class="card glass" id="info"><div id="st"></div><div id="sub"></div></div>
- <div class="pl glass" id="top"><i></i><span></span></div>
+ <div class="card glass" id="dbar" hidden><span>Rakip beraberlik teklif etti.</span><div class="row"><button class="sm" id="dy">Kabul</button><button class="sec sm" id="dn">Reddet</button></div></div>
+ <div class="pl glass" id="top"><i></i><span></span><b class="clk" id="ctop" hidden></b></div>
  <div id="bw"><div id="board"></div></div>
- <div class="pl glass" id="bot"><i></i><span></span></div>
- <div class="row" id="ctl"><button class="sec" id="rs">Teslim ol</button><button class="sec" id="rst">Yeniden başlat</button><button class="sec" id="cp">Bağlantıyı kopyala</button>
+ <div class="pl glass" id="bot"><i></i><span></span><b class="clk" id="cbot" hidden></b></div>
+ <div class="row" id="ctl"><button class="sec" id="rs">Teslim ol</button><button class="sec" id="dr">Beraberlik teklif et</button><button class="sec" id="rst">Yeniden başlat</button><button class="sec" id="cp">Bağlantıyı kopyala</button>
   <button class="sw glass" id="sw" role="switch" aria-checked="false" hidden><span class="row" style="gap:6px"><svg class="ic"><use href="#i-bot"/></svg>Bot</span><span class="tr"></span></button></div>
 </main>
 
 <div id="ov" hidden>
  <div class="sheet glass" id="pPlay" hidden><div class="ph"><span>OYNA</span><button class="sec x" data-x aria-label="Kapat"><svg class="ic"><use href="#i-x"/></svg></button></div>
+  <div class="hd">Süre</div><div class="seg tcs"></div>
   <button class="big" id="new"><svg class="ic"><use href="#i-play"/></svg>YENİ OYUN BAŞLAT</button>
   <div class="row" style="flex-wrap:nowrap"><input id="cd" inputmode="numeric" pattern="[0-9]*" maxlength="3" placeholder="3 HANELİ KOD" aria-label="3 haneli oyun kodu"><button class="sec" id="join">Katıl</button></div>
   <div class="mg" id="msg"></div></div>
@@ -150,11 +160,16 @@ button.sw{padding:5px 7px 5px 14px;border-radius:999px;color:var(--fg);font-weig
   <div class="row" style="flex-wrap:nowrap"><input id="fid" inputmode="numeric" pattern="[0-9]*" maxlength="6" placeholder="000000" aria-label="6 haneli ID"><button id="fsend">Gönder</button></div>
   <div class="mg" id="fm"></div></div>
  <div class="sheet glass" id="pFp" hidden><div class="ph"><span>ARKADAŞLARLA OYNA</span><button class="sec x" data-x aria-label="Kapat"><svg class="ic"><use href="#i-x"/></svg></button></div>
-  <div id="lfp"></div><div class="mg">Davet edince oyun açılır ve arkadaşına bildirim gider.</div></div>
+  <div class="hd">Süre</div><div class="seg tcs"></div><div id="lfp"></div><div class="mg">Davet edince oyun açılır ve arkadaşına bildirim gider.</div></div>
  <div class="sheet glass" id="pInv" hidden><div class="ph"><span>DAVET</span><button class="sec x" data-x aria-label="Kapat"><svg class="ic"><use href="#i-x"/></svg></button></div>
   <p id="invt"></p><div class="row"><button id="invj">Katıl</button><button class="sec" data-x>Reddet</button></div></div>
  <div class="sheet glass" id="pAdm" hidden><div class="ph"><span>YÖNETİCİ</span><button class="sec x" data-x aria-label="Kapat"><svg class="ic"><use href="#i-x"/></svg></button></div>
   <p>Bot erişimi verilecek hesapları aç.</p><div id="ladm"></div></div>
+</div>
+
+<div id="pr" hidden>
+ <div class="sheet glass"><div class="ph"><span>TERFİ</span><button class="sec x" id="prx" aria-label="İptal"><svg class="ic"><use href="#i-x"/></svg></button></div>
+  <p>Piyon hangi taşa dönüşsün?</p><div class="pgrid" id="pg"></div></div>
 </div>
 
 <script src="chess.js"></script>
@@ -186,6 +201,7 @@ function el(t,c,x){const e=document.createElement(t);if(c)e.className=c;if(x!=nu
 const PG={k:'♚',q:'♛',r:'♜',b:'♝',n:'♞',p:'♟'},NM={w:'Beyaz',b:'Siyah'};
 let tok='';try{tok=localStorage.tok||''}catch(e){}
 let ws,authed=false,acct=null,friends=[],reqs=[],persist=true,mode='l',inviteQ=null,inv=null,linkMsg=false;
+let ck={tc:0,tm:null,ts:null,t:'w',on:false},off=0,rmS={},promoQ=null,tcSel=0,ft=0;
 let st=null,me=null,code='',hasOpp=false,names={w:'',b:''},sel=null,tg=[],pending=null,bot,last=Date.now(),flip=null,sq=[],cache=[];
 const say=t=>$('msg').textContent=t;
 function pop(id){$('ov').hidden=!id;for(const p of document.querySelectorAll('.sheet'))p.hidden=p.id!==id}
@@ -213,7 +229,10 @@ function connect(){
    case'users':drawAdm(m.list);return;
    case'invited':inv=m;$('invt').textContent=m.from+' seni oyuna davet ediyor.';pop('pInv');return;
    case'err':code='';inviteQ=null;pop('pPlay');say(m.msg);return;
+   case'gnote':flash(m.msg);return;
    case'state':{const same=st&&m.st.b===st.b&&m.st.t===st.t;st=m.st;me=m.seat;code=m.code;hasOpp=m.hasOpp;names=m.names;bot=m.bot;
+    ck={tc:st.tc||0,tm:st.tm,ts:st.ts,t:st.t,on:!!(st.tc&&st.ts!=null&&!st.res)};off=m.now-Date.now();rmS=m.rm||{};
+    if(promoQ&&(!same||st.res))closePromo();
     try{sessionStorage.joined=code}catch(e){}
     if(location.hash.slice(1)!==code)location.hash=code;
     if(!same){sel=null;tg=[]}pop(null);show('game');render();
@@ -251,7 +270,7 @@ function drawAdm(list){
  list.forEach(u=>{const r=row(u.u,'ID '+u.id),s=el('button','sw');s.setAttribute('role','switch');s.setAttribute('aria-checked',u.bot);s.setAttribute('aria-label','Bot erişimi: '+u.u);s.append(el('span','tr'));
   s.onclick=()=>{u.bot=!u.bot;s.setAttribute('aria-checked',u.bot);send({t:'setbot',id:u.id,on:u.bot})};r.append(s);L.append(r)});
  if(!list.length)L.append(el('p',0,'Henüz başka hesap yok.'))}
-function invite(id){if(code){send({t:'invite',id});pop(null)}else{inviteQ=id;go({t:'create'})}}
+function invite(id){if(code){send({t:'invite',id});pop(null)}else{inviteQ=id;go({t:'create',tc:tcSel})}}
 $('invj').onclick=()=>{if(inv){const c=inv.code;inv=null;go({t:'join',code:c})}};
 $('pf').onclick=()=>{drawProf();pop('pProf')};
 $('fr').onclick=()=>{drawFr();pop('pFr')};
@@ -265,12 +284,15 @@ $('cpid').onclick=async()=>{try{await navigator.clipboard.writeText(acct.id)}cat
 for(const b of document.querySelectorAll('[data-x]'))b.onclick=()=>pop(null);
 // --- oyun
 $('bplay').onclick=()=>{say('Kod sadece rakamlardan oluşur.');pop('pPlay')};
-$('new').onclick=()=>go({t:'create'});
+$('new').onclick=()=>go({t:'create',tc:tcSel});
 $('join').onclick=()=>{const c=$('cd').value;if(c.length!==3)return say('3 haneli kodu yaz.');go({t:'join',code:c})};
 $('cd').oninput=e=>{e.target.value=e.target.value.replace(/\D/g,'').slice(0,3)};
 $('lv').onclick=()=>{send({t:'leave'});code='';st=null;me=null;bot=undefined;try{sessionStorage.joined=''}catch(e){}history.replaceState(null,'',location.pathname+location.search);show('menu')};
 $('rs').onclick=()=>send({t:'resign'});
-$('rst').onclick=()=>send({t:'reset'});
+$('rst').onclick=()=>send({t:st&&st.res&&hasOpp?'rematch':'reset'});
+$('dr').onclick=()=>send({t:'draw'});
+$('dy').onclick=()=>send({t:'drawyes'});
+$('dn').onclick=()=>send({t:'drawno'});
 $('sw').onclick=()=>{bot=!bot;$('sw').setAttribute('aria-checked',bot);send({t:'bot',on:bot})};
 $('cp').onclick=async()=>{try{await navigator.clipboard.writeText(location.href);$('cp').textContent='Kopyalandı'}catch(e){prompt('Bağlantı:',location.href)}};
 setInterval(()=>{if(ws&&ws.readyState===1){if(Date.now()-last>40000)ws.close();else send({t:'ping'})}},15000);
@@ -296,21 +318,56 @@ function render(){
  const chk=!st.res&&inChk(st),mc=me||'w',oc=mc==='w'?'b':'w';
  $('cc').textContent=code;
  $('st').textContent=st.res||((st.t===me?'Sıra sende':'Sıra: '+NM[st.t])+(chk?' — şah!':''));
- $('sub').textContent=hasOpp?'':'Rakip bekleniyor — kodu ya da bağlantıyı gönder.';
+ const live=!!me&&hasOpp&&!st.res;
+ let sub=hasOpp?'':'Rakip bekleniyor — kodu ya da bağlantıyı gönder.';
+ if(hasOpp&&st.res&&rmS[oc]&&!rmS[mc])sub='Rakip rövanş istiyor.';
+ else if(live&&st.tc&&st.pl<2)sub='Saat, ikinci hamleden sonra başlar.';
+ $('sub').textContent=sub;
+ $('rs').hidden=!live;
+ $('dr').hidden=!live;$('dr').disabled=st.dr===me;$('dr').textContent=st.dr===me?'Teklif gönderildi':'Beraberlik teklif et';
+ $('dbar').hidden=!(live&&st.dr&&st.dr!==me);
+ const rv=st.res&&hasOpp;
+ $('rst').hidden=!me||(hasOpp?!st.res:!st.pl);$('rst').textContent=rv?(rmS[mc]?'Rövanş bekleniyor…':'Rövanş'):'Yeniden başlat';$('rst').disabled=!!(rv&&rmS[mc]);
  $('top').className='pl glass'+(!st.res&&st.t===oc?' on':'');$('top').querySelector('span').textContent=label(oc);
  $('bot').className='pl glass'+(!st.res&&st.t===mc?' on':'');$('bot').querySelector('span').textContent=label(mc)+(me?'':' · izleyici');
  $('sw').hidden=bot===undefined;$('sw').setAttribute('aria-checked',!!bot);
  const f=me==='b';if(f!==flip){flip=f;build()}
- paint()}
+ tick();paint()}
 $('board').addEventListener('pointerdown',e=>{const d=e.target.closest('[data-i]');if(d)tap(+d.dataset.i)});
 function tap(i){
- if(!st||st.res||me!==st.t)return;
+ if(!st||st.res||me!==st.t||promoQ)return;
  if(sel!==null&&tg.includes(i)){
   const f=sel;
-  if(!send({t:'move',from:f,to:i})){$('sub').textContent='Bağlantı yok, yeniden bağlanıyor…';connect();return}
-  st=mv(st,f,i);sel=null;tg=[];render();return}
+  if(st.b[f].toLowerCase()==='p'&&((i>>3)===0||(i>>3)===7)){openPromo(f,i);return}
+  doMove(f,i,'q');return}
  if(col(st.b[i])===me){sel=i;tg=legal(st,i)}else{sel=null;tg=[]}
  paint()}
+function doMove(f,i,pr){
+ if(!send({t:'move',from:f,to:i,promo:pr})){$('sub').textContent='Bağlantı yok, yeniden bağlanıyor…';connect();return}
+ st=mv(st,f,i,pr);sel=null;tg=[];render()}
+function openPromo(f,i){
+ promoQ={f,i};const G=$('pg');G.textContent='';
+ for(const p of['q','r','b','n']){const b=el('button','pk '+(me==='w'?'w':'k'),PG[p]+'\uFE0E');b.setAttribute('aria-label',{q:'Vezir',r:'Kale',b:'Fil',n:'At'}[p]);
+  b.onclick=()=>{const q=promoQ;closePromo();if(q)doMove(q.f,q.i,p)};G.append(b)}
+ $('pr').hidden=false}
+function closePromo(){promoQ=null;$('pr').hidden=true}
+$('prx').onclick=()=>{closePromo();sel=null;tg=[];paint()};
+// --- saat
+const fmt=ms=>{const s=Math.ceil(ms/1000);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+function tick(){
+ if(!st)return;
+ const mc=me||'w',oc=mc==='w'?'b':'w';
+ for(const[id,c]of[['ctop',oc],['cbot',mc]]){
+  const e=$(id);e.hidden=!ck.tc;if(!ck.tc)continue;
+  const run=ck.on&&ck.t===c,ms=Math.max(0,ck.tm[c]-(run?Date.now()+off-ck.ts:0));
+  e.textContent=fmt(ms);e.className='clk'+(run?' run':'')+(ms<30000?' low':'')}}
+setInterval(tick,250);
+function flash(t){$('sub').textContent=t;clearTimeout(ft);ft=setTimeout(()=>{if(st)render()},2500)}
+// --- süre seçimi
+const TCS=[[0,'Süresiz'],[180,'3 dk'],[300,'5 dk'],[600,'10 dk']];
+function drawTc(){for(const c of document.querySelectorAll('.tcs')){c.textContent='';
+ for(const[v,l]of TCS){const b=el('button','sec'+(v===tcSel?' on':''),l);b.onclick=()=>{tcSel=v;drawTc()};c.append(b)}}}
+drawTc();
 const h0=location.hash.slice(1);
 if(/^\d{3}$/.test(h0)){$('cd').value=h0;try{if(tok&&sessionStorage.joined===h0)code=h0}catch(e){}if(!code)linkMsg=true}
 show(tok?'menu':'auth');

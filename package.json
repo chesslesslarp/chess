@@ -1,7 +1,12 @@
 {
-  "name": "satranc",
+  "name": "chess",
   "version": "1.0.0",
   "private": true,
+  "main": "server.js",
   "scripts": { "start": "node server.js" },
-  "dependencies": { "ws": "^8.18.0" }
+  "engines": { "node": ">=18" },
+  "dependencies": {
+    "stockfish": "^19.0.2",
+    "ws": "^8.18.0"
+  }
 }
