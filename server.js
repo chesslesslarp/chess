@@ -96,7 +96,7 @@ function sendInvite(k, ws) { // varsa geçerli daveti bu bağlantıya iletir
 }
 const isOn = k => (online.get(k) || { size: 0 }).size > 0;
 const brief = id => { const x = DB.users[DB.ids[id]]; return x && { id: x.id, u: x.u, on: isOn(DB.ids[id]) }; };
-const social = k => { const x = DB.users[k]; return JSON.stringify({ t: 'social', persist: PERSIST, me: { u: x.u, id: x.id, admin: x.admin }, friends: x.fr.map(brief).filter(Boolean), reqs: x.req.map(brief).filter(Boolean) }); };
+const social = k => { const x = DB.users[k]; return JSON.stringify({ t: 'social', persist: PERSIST, me: { u: x.u, id: x.id, admin: x.admin, elo: x.elo || 1200, n: x.n || 0 }, friends: x.fr.map(brief).filter(Boolean), reqs: x.req.map(brief).filter(Boolean) }); };
 function pushSocial(k) { const s = online.get(k); if (s && DB.users[k]) { const m = social(k); for (const w of s) w.send(m); } }
 function presence(k) { const x = DB.users[k]; if (x) for (const id of x.fr) if (DB.ids[id]) pushSocial(DB.ids[id]); }
 function befriend(a, b) {
@@ -150,10 +150,26 @@ function startWorker() {
   worker.on('exit', () => { for (const f of jobs.values()) f(null); jobs.clear(); setTimeout(startWorker, 1000); });
 }
 startWorker();
-const think = (st, hist, moves) => new Promise(res => {
+const think = (st, hist, moves, level) => new Promise(res => {
   const id = ++jid; jobs.set(id, res);
-  try { worker.postMessage({ id, st, ms: BOT_MS, hist, moves }); } catch { jobs.delete(id); res(null); }
+  try { worker.postMessage({ id, st, ms: BOT_MS, hist, moves, level }); } catch { jobs.delete(id); res(null); }
 });
+
+// ---------- Elo ----------
+function settle(r) { // oyun biter bitmez bir kez çalışır
+  const st = r.st; r.eloRes = null;
+  if (r.bot || !r.k) return; // bota karşı oyunlar puanı etkilemez
+  if (r.botUsed || st.pl < 4) { r.eloRes = { skip: r.botUsed ? 'Bu maç puanı etkilemedi.' : 'Maç çok kısa, puanı etkilemedi.' }; return; }
+  const ka = DB.ids[String(r.w).replace(/^u/, '')], kb = DB.ids[String(r.k).replace(/^u/, '')], A = DB.users[ka], B = DB.users[kb];
+  if (!A || !B) return;
+  const sw = st.win === 'w' ? 1 : st.win === 'b' ? 0 : 0.5;
+  const ra = A.elo || 1200, rb = B.elo || 1200, ea = 1 / (1 + Math.pow(10, (rb - ra) / 400));
+  const da = Math.round(((A.n || 0) < 20 ? 32 : 20) * (sw - ea)), db = Math.round(((B.n || 0) < 20 ? 32 : 20) * ((1 - sw) - (1 - ea)));
+  const upd = (U, d, sc) => { U.elo = (U.elo || 1200) + d; U.n = (U.n || 0) + 1; const g = U.g || (U.g = { w: 0, l: 0, d: 0 }); if (sc === 1) g.w++; else if (sc === 0) g.l++; else g.d++; };
+  upd(A, da, sw); upd(B, db, 1 - sw);
+  r.eloRes = { w: { o: ra, n: A.elo, d: da }, b: { o: rb, n: B.elo, d: db } };
+  saveDB(); pushSocial(ka); pushSocial(kb);
+}
 
 // ---------- Odalar ----------
 const rooms = new Map(); // kod -> {st, w, k, nm:{pid:isim}, socks:Set, seen, hist, busy}
@@ -163,11 +179,13 @@ const key = s => s.b + s.t + s.c + s.e;
 const who = (r, c) => { const n = r.nm[c === 'w' ? r.w : r.k]; return (c === 'w' ? 'Beyaz' : 'Siyah') + (n ? ' (' + n + ')' : ''); };
 const view = (r, s) => JSON.stringify({
   t: 'state', code: s.code, now: Date.now(), rm: r.rm, st: { ...r.st, w: '', k: '' }, seat: seatOf(r, s.pid), hasOpp: !!r.k,
-  names: { w: r.nm[r.w] || '', b: r.nm[r.k] || '' }, bot: canBot(s) ? s.bot : undefined
+  names: { w: r.nm[r.w] || '', b: r.nm[r.k] || '' }, bot: canBot(s) ? s.bot : undefined,
+  elo: r.eloRes || null, solo: r.bot ? { level: r.bot.level } : undefined
 });
 function push(r) {
   r.seen = Date.now();
   arm(r);
+  if (r.st.res && !r.ended) { r.ended = true; settle(r); }
   for (const s of r.socks) s.send(view(r, s));
   maybeBot(r);
 }
@@ -185,13 +203,16 @@ function timeout(r) {
   if (st.tm[st.t] - (Date.now() - st.ts) > 0) return arm(r);
   const lose = st.t, win = lose === 'w' ? 'b' : 'w';
   r.st = { ...st, tm: { ...st.tm, [lose]: 0 }, ts: null, dr: '',
+    win: C.canMate(st.b, win) ? win : 'd',
     res: C.canMate(st.b, win) ? who(r, win) + ' kazandı — süre doldu.' : 'Berabere — süre doldu ama rakipte mat için yeterli taş yok.' };
   push(r);
 }
-function acceptDraw(r) { stop(r.st); r.st.dr = ''; r.st.res = 'Berabere — beraberlik kabul edildi.'; push(r); }
+function acceptDraw(r) { stop(r.st); r.st.dr = ''; r.st.win = 'd'; r.st.res = 'Berabere — beraberlik kabul edildi.'; push(r); }
 function newGame(r, swap) {
   const tc = r.st.tc || 0;
   if (swap && r.k) [r.w, r.k] = [r.k, r.w];
+  if (r.bot) r.bot.seat = r.w === 'bot' ? 'w' : 'b';
+  r.ended = false; r.eloRes = null; r.botUsed = false;
   r.st = C.fresh(r.w, tc); r.st.k = r.k;
   r.hist = [key(r.st)]; r.moves = []; r.reps = new Map([[C.rkey(r.st), 1]]); r.rm = { w: false, b: false }; r.lo = { w: -1, b: -1 };
   push(r);
@@ -214,31 +235,34 @@ function applyMove(r, f, t, pr) {
   n.tm = tm;
   n.ts = n.tc && n.pl >= 2 ? now : null; // saat, iki taraf birer hamle yapınca başlar
   const k = C.rkey(n), cnt = (r.reps.get(k) || 0) + 1; r.reps.set(k, cnt);
-  if (!C.hasMove(n))
-    n.res = C.inChk(n) ? who(r, n.t === 'w' ? 'b' : 'w') + ' kazandı — şah mat!' : 'Pat — berabere.';
-  else if (C.insufficient(n.b)) n.res = 'Berabere — yetersiz taş, mat mümkün değil.';
+  if (!C.hasMove(n)) {
+    if (C.inChk(n)) { n.res = who(r, n.t === 'w' ? 'b' : 'w') + ' kazandı — şah mat!'; n.win = n.t === 'w' ? 'b' : 'w'; }
+    else n.res = 'Pat — berabere.';
+  } else if (C.insufficient(n.b)) n.res = 'Berabere — yetersiz taş, mat mümkün değil.';
   else if (cnt >= 3) n.res = 'Berabere — aynı pozisyon üç kez tekrarlandı.';
   else if (n.hm >= 100) n.res = 'Berabere — 50 hamle kuralı (piyon hamlesi ve taş alma yok).';
-  if (n.res) n.ts = null;
+  if (n.res) { n.ts = null; if (!n.win) n.win = 'd'; }
   r.st = n; r.hist.push(key(n)); push(r);
   return true;
 }
 function maybeBot(r) {
   if (r.busy || r.st.res) return;
-  const s = [...r.socks].find(x => x.bot && canBot(x) && seatOf(r, x.pid) === r.st.t);
-  if (!s) return;
+  let level = 0;
+  if (r.bot) { if (r.st.t !== r.bot.seat) return; level = r.bot.level; } // bota karşı oyun: bot kendi sırasında oynar
+  else if (![...r.socks].some(x => x.bot && canBot(x) && seatOf(r, x.pid) === r.st.t)) return;
   r.busy = true;
   const st = r.st, t0 = Date.now();
-  think(st, r.hist, [...r.moves]).then(async mv => {
-    await new Promise(z => setTimeout(z, Math.max(0, 700 - (Date.now() - t0))));
+  think(st, r.hist, [...r.moves], level).then(async mv => {
+    await new Promise(z => setTimeout(z, Math.max(0, (level ? 450 : 700) - (Date.now() - t0))));
     r.busy = false;
     if (r.st !== st) return maybeBot(r);
-    if (mv) applyMove(r, mv[0], mv[1], mv[2]);
+    if (mv) { if (!r.bot) r.botUsed = true; applyMove(r, mv[0], mv[1], mv[2]); }
   });
 }
 function enter(ws, code) {
   const r = rooms.get(code);
   if (!r) return ws.send(JSON.stringify({ t: 'err', msg: 'Böyle bir oyun yok: ' + code }));
+  if (r.bot && r.w !== ws.pid && r.k !== ws.pid) return ws.send(JSON.stringify({ t: 'err', msg: 'Bu oyun bota karşı oynanıyor, katılamazsın.' }));
   if (ws.room) ws.room.socks.delete(ws);
   if (!r.w) r.w = ws.pid;
   else if (r.w !== ws.pid && !r.k) { r.k = ws.pid; r.st.k = r.k; }
@@ -276,7 +300,7 @@ wss.on('connection', (ws, req) => {
     if (m.t === 'decf') { me.req = me.req.filter(i => i !== String(m.id)); saveDB(); return pushSocial(k); }
     if (m.t === 'invite') {
       const id = String(m.id), fk = DB.ids[id];
-      if (!ws.room || !fk || !me.fr.includes(id)) return;
+      if (!ws.room || ws.room.bot || !fk || !me.fr.includes(id)) return;
       pendInv.set(fk, { from: me.u, fromKey: k, code: ws.code, ts: Date.now() });
       for (const w of online.get(fk) || []) sendInvite(fk, w);
       return;
@@ -299,8 +323,24 @@ wss.on('connection', (ws, req) => {
       do { c = String(Math.floor(Math.random() * 1000)).padStart(3, '0'); } while (rooms.has(c));
       const tc = [180, 300, 600].includes(m.tc | 0) ? m.tc | 0 : 0;
       const st = C.fresh(ws.pid, tc);
-      rooms.set(c, { st, w: ws.pid, k: '', nm: {}, socks: new Set(), seen: Date.now(), hist: [key(st)], moves: [], chat: [], reps: new Map([[C.rkey(st), 1]]), rm: { w: false, b: false }, lo: { w: -1, b: -1 }, timer: null, busy: false });
+      rooms.set(c, { st, w: ws.pid, k: '', nm: {}, socks: new Set(), seen: Date.now(), hist: [key(st)], moves: [], chat: [], reps: new Map([[C.rkey(st), 1]]), rm: { w: false, b: false }, lo: { w: -1, b: -1 }, timer: null, busy: false, ended: false });
       return enter(ws, c);
+    }
+    if (m.t === 'createbot') { // bota karşı oyun: yalnızca sen ve bot, puanı etkilemez
+      const lv = Math.min(10, Math.max(1, (m.level | 0) || 5));
+      const mine = m.color === 'w' || m.color === 'b' ? m.color : (Math.random() < 0.5 ? 'w' : 'b');
+      const tc = [180, 300, 600].includes(m.tc | 0) ? m.tc | 0 : 0;
+      let c; do { c = String(Math.floor(Math.random() * 1000)).padStart(3, '0'); } while (rooms.has(c));
+      const wp = mine === 'w' ? ws.pid : 'bot', kp = mine === 'w' ? 'bot' : ws.pid;
+      const st = C.fresh(wp, tc); st.k = kp; ws.bot = false;
+      rooms.set(c, { st, w: wp, k: kp, nm: { [ws.pid]: ws.name, bot: 'Bot · Seviye ' + lv }, socks: new Set(), seen: Date.now(), hist: [key(st)], moves: [], chat: [], reps: new Map([[C.rkey(st), 1]]), rm: { w: false, b: false }, lo: { w: -1, b: -1 }, timer: null, busy: false, ended: false, bot: { seat: mine === 'w' ? 'b' : 'w', level: lv } });
+      return enter(ws, c);
+    }
+    if (m.t === 'lb') {
+      const all = Object.values(DB.users).filter(x => (x.n || 0) > 0).sort((a, b) => (b.elo || 1200) - (a.elo || 1200) || b.n - a.n);
+      const rk = all.findIndex(x => x.id === me.id);
+      return ws.send(JSON.stringify({ t: 'lb', me: { elo: me.elo || 1200, n: me.n || 0, rank: rk < 0 ? 0 : rk + 1 },
+        list: all.slice(0, 20).map(x => { const g = x.g || { w: 0, l: 0, d: 0 }; return { u: x.u, elo: x.elo || 1200, n: x.n, w: g.w, l: g.l, d: g.d, me: x.id === me.id }; }) }));
     }
     if (m.t === 'join') { pendInv.delete(k); ws.bot = !!m.bot; return enter(ws, String(m.code || '').replace(/\D/g, '').slice(0, 3)); }
     if (m.t === 'bot') { if (canBot(ws)) { ws.bot = !!m.on; if (ws.room) push(ws.room); } return; }
@@ -311,7 +351,7 @@ wss.on('connection', (ws, req) => {
       const f = m.from | 0, t = m.to | 0, pr = /^[qrbn]$/.test(m.promo) ? m.promo : 'q';
       if (!seat || st.res || seat !== st.t || f < 0 || f > 63 || !applyMove(r, f, t, pr))
         ws.send(view(r, ws)); // istemci geride kaldıysa güncel durumu geri gönder
-    } else if (m.t === 'chat' && seat) {
+    } else if (m.t === 'chat' && seat && !r.bot) {
       const text = String(m.text == null ? '' : m.text).replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200);
       if (!text) return;
       const now = Date.now();
@@ -323,12 +363,13 @@ wss.on('connection', (ws, req) => {
       r.seen = now;
       for (const w of r.socks) w.send(JSON.stringify({ t: 'chat', code: ws.code, m: msg }));
     } else if (m.t === 'resign' && seat && !st.res) {
-      stop(st); st.dr = '';
+      stop(st); st.dr = ''; st.win = seat === 'w' ? 'b' : 'w';
       st.res = who(r, seat === 'w' ? 'b' : 'w') + ' kazandı — rakip teslim oldu.'; push(r);
     } else if (m.t === 'draw' && seat && r.k && !st.res) {
       const opp = seat === 'w' ? 'b' : 'w';
       if (st.dr === opp) return acceptDraw(r); // ikisi de teklif etti
       if (st.dr === seat) return;
+      if (r.bot) return gnote(ws, 'Bot beraberliği kabul etmez.');
       if ([...r.socks].some(x => x.bot && canBot(x) && seatOf(r, x.pid) === opp)) return gnote(ws, 'Bot beraberlik kabul etmez.');
       if (st.pl <= r.lo[seat]) return gnote(ws, 'Her hamlede en fazla bir kez teklif edebilirsin.');
       r.lo[seat] = st.pl; st.dr = seat; push(r);
@@ -337,9 +378,9 @@ wss.on('connection', (ws, req) => {
     } else if (m.t === 'drawno' && seat && !st.res && st.dr && st.dr !== seat) {
       st.dr = ''; push(r);
     } else if (m.t === 'rematch' && seat && r.k && st.res) {
-      r.rm[seat] = true;
+      r.rm[seat] = true; if (r.bot) r.rm[r.bot.seat] = true;
       if (r.rm.w && r.rm.b) newGame(r, true); else push(r); // ikisi de isteyince renkler değişir
-    } else if (m.t === 'reset' && seat && !r.k) {
+    } else if (m.t === 'reset' && seat && (!r.k || r.bot)) {
       newGame(r, false); // rakip yokken oyunu baştan başlat
     }
   });

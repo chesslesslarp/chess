@@ -54,5 +54,8 @@ function canMate(b,c){let n=0;
  for(let i=0;i<64;i++){if(col(b[i])!==c)continue;const t=b[i].toLowerCase();if(t==='p'||t==='r'||t==='q')return true;if(t==='b'||t==='n')n++}
  return n>=2}
 
-const fresh=(w,tc)=>({b:START,t:'w',c:'KQkq',e:-1,last:[-1,-1],w:w||'',k:'',res:'',tc:tc||0,tm:tc?{w:tc*1000,b:tc*1000}:null,ts:null,hm:0,pl:0,dr:''});
-if(typeof module!=='undefined')module.exports={START,col,atk,gen,mv,kingSq,inChk,legal,hasMove,fresh,rkey,insufficient,canMate};
+// Bot seviyeleri 1-10 için tahmini Elo (seviye 10: 3200+). Tahmindir, chess.com ile ölçülmüş değildir.
+const BOT_ELO=[0,400,700,1000,1300,1600,1900,2200,2500,2800,3200];
+
+const fresh=(w,tc)=>({b:START,t:'w',c:'KQkq',e:-1,last:[-1,-1],w:w||'',k:'',res:'',win:'',tc:tc||0,tm:tc?{w:tc*1000,b:tc*1000}:null,ts:null,hm:0,pl:0,dr:''});
+if(typeof module!=='undefined')module.exports={START,col,atk,gen,mv,kingSq,inChk,legal,hasMove,fresh,rkey,insufficient,canMate,BOT_ELO};

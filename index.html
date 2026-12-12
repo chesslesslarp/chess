@@ -122,6 +122,12 @@ button.sw{padding:5px 7px 5px 14px;border-radius:999px;color:var(--fg);font-weig
 .chempty{color:var(--mute);font-size:13px;text-align:center;padding:8px}
 .qk{display:flex;gap:6px;flex-wrap:wrap}
 #chrow{gap:8px}#chi{flex:1;min-width:0;font-size:16px}
+em.elo{font:700 12px system-ui,sans-serif;color:var(--gold);margin-left:8px;font-style:normal}
+.lvl{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.lvl b{font:700 22px Georgia,serif}.lvl span{color:var(--gold);font-weight:700;text-align:right}
+input[type=range]{padding:8px 0;background:none;border:0;box-shadow:none;accent-color:#f0b429;height:30px}
+.lvs{display:flex;justify-content:space-between;color:var(--mute);font-size:12px;margin-top:-6px}
+.li.me{border:1px solid var(--gold)}.li .elo2{margin-left:auto;font:700 18px Georgia,serif;color:var(--gold)}
 @keyframes msgIn{from{opacity:0;transform:translateY(6px) scale(.96)}}
 #inb{position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 10px);width:min(92vw,420px);z-index:9;padding:14px;border-radius:18px;display:flex;flex-direction:column;gap:10px;border:1px solid var(--gold);box-shadow:0 10px 40px rgba(0,0,0,.55);animation:inbIn .35s cubic-bezier(.2,.9,.3,1.2) both,inbPulse 1.6s ease-in-out .4s 3}
 #inb .it{display:flex;align-items:center;gap:10px;font-weight:700;font-size:16px}
@@ -145,6 +151,7 @@ button.sw{padding:5px 7px 5px 14px;border-radius:999px;color:var(--fg);font-weig
 <symbol id="i-bell" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15z"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0"/></g></symbol>
 <symbol id="i-chat" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-7l-4 3.5V17H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/></g></symbol>
 <symbol id="i-chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="i-cup" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M8 6H5v1.5A3 3 0 0 0 8 10.5M16 6h3v1.5a3 3 0 0 1-3 3"/><path d="M12 13v4M9 20h6M10 17h4"/></g></symbol>
 <symbol id="i-copy" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5.5 15V7A2.5 2.5 0 0 1 8 4.5h8"/></g></symbol>
 <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
 <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
@@ -168,12 +175,14 @@ button.sw{padding:5px 7px 5px 14px;border-radius:999px;color:var(--fg);font-weig
 </main>
 
 <main id="menu" hidden>
- <div class="prof glass"><button class="pfb" id="pf"><span class="av">♞</span><span><b id="pname">…</b><small><i id="sdot"></i><span id="stat">Bağlanıyor…</span></small></span></button>
+ <div class="prof glass"><button class="pfb" id="pf"><span class="av">♞</span><span><b id="pname">…</b><em class="elo" id="pelo"></em><small><i id="sdot"></i><span id="stat">Bağlanıyor…</span></small></span></button>
   <button class="sec ib" id="fr" aria-label="Arkadaşlar"><svg class="ic"><use href="#i-users"/></svg><span class="bdg" id="bdg" hidden></span></button></div>
  <div class="logo"><div class="crest">♞</div><h1>SATRANÇ</h1></div>
  <button class="big" id="bplay"><svg class="ic"><use href="#i-play"/></svg>OYNA</button>
  <button class="big" id="bfr"><svg class="ic"><use href="#i-users"/></svg>ARKADAŞLARLA OYNA</button>
+ <button class="big" id="bbot"><svg class="ic"><use href="#i-bot"/></svg>BOTA KARŞI OYNA</button>
  <button class="sec" id="badd"><svg class="ic"><use href="#i-userplus"/></svg>Arkadaş Ekle</button>
+ <button class="sec" id="blb"><svg class="ic"><use href="#i-cup"/></svg>Sıralama</button>
 </main>
 
 <main id="game" hidden>
@@ -201,6 +210,18 @@ button.sw{padding:5px 7px 5px 14px;border-radius:999px;color:var(--fg);font-weig
   <button class="big" id="new"><svg class="ic"><use href="#i-play"/></svg>YENİ OYUN BAŞLAT</button>
   <div class="row" style="flex-wrap:nowrap"><input id="cd" inputmode="numeric" pattern="[0-9]*" maxlength="3" placeholder="3 HANELİ KOD" aria-label="3 haneli oyun kodu"><button class="sec" id="join">Katıl</button></div>
   <div class="mg" id="msg"></div></div>
+ <div class="sheet glass" id="pBot" hidden><div class="ph"><span>BOTA KARŞI OYNA</span><button class="sec x" data-x aria-label="Kapat"><svg class="ic"><use href="#i-x"/></svg></button></div>
+  <div class="hd">Bot seviyesi</div>
+  <div class="lvl"><b id="lvn">Seviye 5</b><span id="lve">Tahmini Elo: 1600</span></div>
+  <input type="range" id="lvr" min="1" max="10" step="1" value="5" aria-label="Bot seviyesi">
+  <div class="lvs"><span>Kolay</span><span>Maksimum</span></div>
+  <div class="hd">Renk</div><div class="seg" id="bcol"><button class="sec" data-c="w">Beyaz</button><button class="sec" data-c="b">Siyah</button><button class="sec on" data-c="r">Rastgele</button></div>
+  <div class="hd">Süre</div><div class="seg tcs"></div>
+  <button class="big" id="bgo"><svg class="ic"><use href="#i-play"/></svg>BAŞLA</button>
+  <div class="mg">Bota karşı oyun sadece seninle bot arasında oynanır, Elo puanını etkilemez. Tahmini Elo değerleri yaklaşık tahmindir, chess.com ile ölçülmemiştir.</div></div>
+ <div class="sheet glass" id="pLb" hidden><div class="ph"><span>SIRALAMA</span><button class="sec x" data-x aria-label="Kapat"><svg class="ic"><use href="#i-x"/></svg></button></div>
+  <div class="mg" id="lbme"></div><div id="lbl"></div>
+  <div class="mg">Puanlı maç: iki oyuncunun oynadığı, en az 4 hamlelik, bot kullanılmayan maçlardır. Herkes 1200 Elo ile başlar.</div></div>
  <div class="sheet glass" id="pProf" hidden><div class="ph"><span>PROFİL</span><button class="sec x" data-x aria-label="Kapat"><svg class="ic"><use href="#i-x"/></svg></button></div>
   <div class="un" id="pun"></div><div class="hd">Arkadaş ID'n</div>
   <div class="row" style="flex-wrap:nowrap"><span class="idv" id="myid"></span><button class="sec" id="cpid" aria-label="ID'yi kopyala"><svg class="ic"><use href="#i-copy"/></svg></button></div>
@@ -262,6 +283,7 @@ let tok='';try{tok=localStorage.tok||''}catch(e){}
 let ws,authed=false,acct=null,friends=[],reqs=[],persist=true,mode='l',inviteQ=null,inv=null,linkMsg=false;
 let ck={tc:0,tm:null,ts:null,t:'w',on:false},off=0,rmS={},promoQ=null,tcSel=0,ft=0;
 let chatOpen=false,chatCode='',unread=0;
+let soloInfo=null,eloR=null,botLv=5,botCol='r';
 let prevB=null;const RM=matchMedia('(prefers-reduced-motion:reduce)');
 let st=null,me=null,code='',hasOpp=false,names={w:'',b:''},sel=null,tg=[],pending=null,bot,last=Date.now(),flip=null,sq=[],cache=[];
 const say=t=>$('msg').textContent=t;
@@ -291,10 +313,12 @@ function connect(){
    case'invited':showInv(m);return;
    case'err':code='';inviteQ=null;pop('pPlay');say(m.msg);return;
    case'gnote':flash(m.msg);return;
+   case'lb':drawLb(m);return;
    case'chathist':if(m.code===code){chatCode=m.code;chatSet(m.list)}return;
    case'chat':if(m.code!==code)return;chatAdd(m.m);if(m.m.s!==me&&!chatOpen)setUnread(unread+1);return;
    case'state':{const same=st&&m.st.b===st.b&&m.st.t===st.t;st=m.st;me=m.seat;code=m.code;hasOpp=m.hasOpp;names=m.names;bot=m.bot;
     if(m.code!==chatCode){chatCode=m.code;chatSet([]);setUnread(0)}
+    soloInfo=m.solo||null;eloR=m.elo||null;
     ck={tc:st.tc||0,tm:st.tm,ts:st.ts,t:st.t,on:!!(st.tc&&st.ts!=null&&!st.res)};off=m.now-Date.now();rmS=m.rm||{};
     if(promoQ&&(!same||st.res))closePromo();
     if(inv&&inv.code===code)hideInv();
@@ -328,14 +352,14 @@ function drawFp(){
  if(!friends.length)F.append(el('p',0,'Henüz arkadaşın yok.'))}
 function drawProf(){if(!acct)return;$('pun').textContent=acct.u;$('myid').textContent=acct.id;$('badm').hidden=!acct.admin;$('pw').hidden=persist}
 function drawSocial(){
- $('pname').textContent=acct.u;$('bdg').hidden=!reqs.length;$('bdg').textContent=reqs.length;
+ $('pname').textContent=acct.u;$('pelo').textContent=acct.elo?'Elo '+acct.elo:'';$('bdg').hidden=!reqs.length;$('bdg').textContent=reqs.length;
  drawFr();drawFp();drawProf()}
 function drawAdm(list){
  const L=$('ladm');L.textContent='';
  list.forEach(u=>{const r=row(u.u,'ID '+u.id),s=el('button','sw');s.setAttribute('role','switch');s.setAttribute('aria-checked',u.bot);s.setAttribute('aria-label','Bot erişimi: '+u.u);s.append(el('span','tr'));
   s.onclick=()=>{u.bot=!u.bot;s.setAttribute('aria-checked',u.bot);send({t:'setbot',id:u.id,on:u.bot})};r.append(s);L.append(r)});
  if(!list.length)L.append(el('p',0,'Henüz başka hesap yok.'))}
-function invite(id){if(code){send({t:'invite',id});pop(null)}else{inviteQ=id;go({t:'create',tc:tcSel})}}
+function invite(id){if(code&&!soloInfo){send({t:'invite',id});pop(null)}else{inviteQ=id;go({t:'create',tc:tcSel})}}
 // --- davet bildirimi: kalıcı çubuk + titreşim + ses + sekme başlığı
 let invTi=0,title0=document.title;
 function showInv(m){
@@ -364,7 +388,7 @@ $('bplay').onclick=()=>{say('Kod sadece rakamlardan oluşur.');pop('pPlay')};
 $('new').onclick=()=>go({t:'create',tc:tcSel});
 $('join').onclick=()=>{const c=$('cd').value;if(c.length!==3)return say('3 haneli kodu yaz.');go({t:'join',code:c})};
 $('cd').oninput=e=>{e.target.value=e.target.value.replace(/\D/g,'').slice(0,3)};
-$('lv').onclick=()=>{send({t:'leave'});code='';st=null;me=null;bot=undefined;try{sessionStorage.joined=''}catch(e){}history.replaceState(null,'',location.pathname+location.search);show('menu')};
+$('lv').onclick=()=>{send({t:'leave'});code='';st=null;me=null;bot=undefined;soloInfo=null;eloR=null;try{sessionStorage.joined=''}catch(e){}history.replaceState(null,'',location.pathname+location.search);show('menu')};
 $('rs').onclick=()=>send({t:'resign'});
 $('rst').onclick=()=>send({t:st&&st.res&&hasOpp?'rematch':'reset'});
 $('dr').onclick=()=>send({t:'draw'});
@@ -417,23 +441,26 @@ function animMove(pb){
 function label(c){const n=names[c]||(c==='b'&&!hasOpp?'rakip bekleniyor…':'');return NM[c]+': '+n+(c===me?' (sen)':'')}
 function render(){
  const chk=!st.res&&inChk(st),mc=me||'w',oc=mc==='w'?'b':'w';
- $('cc').textContent=code;
+ const solo=!!soloInfo;
+ $('cc').textContent=solo?'Bot · Seviye '+soloInfo.level:code;
  const stx=st.res||((st.t===me?'Sıra sende':'Sıra: '+NM[st.t])+(chk?' — şah!':''));
  if($('st').textContent!==stx){$('st').textContent=stx;const e=$('st');e.classList.remove('bump');void e.offsetWidth;e.classList.add('bump')}
  $('chrow').hidden=!me;$('chq').hidden=!me;
  const live=!!me&&hasOpp&&!st.res;
- let sub=hasOpp?'':'Rakip bekleniyor — kodu ya da bağlantıyı gönder.';
- if(hasOpp&&st.res&&rmS[oc]&&!rmS[mc])sub='Rakip rövanş istiyor.';
- else if(live&&st.tc&&st.pl<2)sub='Saat, ikinci hamleden sonra başlar.';
- $('sub').textContent=sub;
+ const ex=[solo?'Bota karşı · Tahmini Elo: '+eloTxt(soloInfo.level):hasOpp?'':'Rakip bekleniyor — kodu ya da bağlantıyı gönder.'];
+ if(hasOpp&&st.res&&!solo&&rmS[oc]&&!rmS[mc])ex.push('Rakip rövanş istiyor.');
+ else if(live&&st.tc&&st.pl<2)ex.push('Saat, ikinci hamleden sonra başlar.');
+ if(st.res&&eloR){if(eloR.skip)ex.push(eloR.skip);else if(me&&eloR[me])ex.push('Elo: '+eloR[me].n+' ('+(eloR[me].d>=0?'+':'')+eloR[me].d+')')}
+ $('sub').textContent=ex.filter(Boolean).join(' · ');
+ $('chat').hidden=solo;$('cp').hidden=solo;
  $('rs').hidden=!live;
- $('dr').hidden=!live;$('dr').disabled=st.dr===me;$('dr').textContent=st.dr===me?'Teklif gönderildi':'Beraberlik teklif et';
+ $('dr').hidden=!live||solo;$('dr').disabled=st.dr===me;$('dr').textContent=st.dr===me?'Teklif gönderildi':'Beraberlik teklif et';
  $('dbar').hidden=!(live&&st.dr&&st.dr!==me);
  const rv=st.res&&hasOpp;
- $('rst').hidden=!me||(hasOpp?!st.res:!st.pl);$('rst').textContent=rv?(rmS[mc]?'Rövanş bekleniyor…':'Rövanş'):'Yeniden başlat';$('rst').disabled=!!(rv&&rmS[mc]);
+ $('rst').hidden=!me||(solo?false:hasOpp?!st.res:!st.pl);$('rst').textContent=rv?(rmS[mc]&&!solo?'Rövanş bekleniyor…':'Rövanş'):'Yeniden başlat';$('rst').disabled=!!(rv&&!solo&&rmS[mc]);
  $('top').className='pl glass'+(!st.res&&st.t===oc?' on':'');$('top').querySelector('span').textContent=label(oc);
  $('bot').className='pl glass'+(!st.res&&st.t===mc?' on':'');$('bot').querySelector('span').textContent=label(mc)+(me?'':' · izleyici');
- $('sw').hidden=bot===undefined;$('sw').setAttribute('aria-checked',!!bot);
+ $('sw').hidden=bot===undefined||solo;$('sw').setAttribute('aria-checked',!!bot);
  const f=me==='b';if(f!==flip){flip=f;build()}
  tick();paint()}
 $('board').addEventListener('pointerdown',e=>{const d=e.target.closest('[data-i]');if(d)tap(+d.dataset.i)});
@@ -485,6 +512,21 @@ $('chs').onclick=()=>chatSend($('chi').value);
 $('chi').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();chatSend($('chi').value)}});
 for(const b of $('chq').children)b.onclick=()=>chatSend(b.textContent);
 chatSet([]);
+// --- bota karşı oyun, sıralama
+const eloTxt=l=>l===10?'3200+':String(BOT_ELO[l]);
+function drawBot(){$('lvn').textContent='Seviye '+botLv;$('lve').textContent='Tahmini Elo: '+eloTxt(botLv);
+ for(const b of $('bcol').children)b.className='sec'+(b.dataset.c===botCol?' on':'')}
+$('lvr').oninput=e=>{botLv=+e.target.value;drawBot()};
+for(const b of $('bcol').children)b.onclick=()=>{botCol=b.dataset.c;drawBot()};
+$('bbot').onclick=()=>{drawBot();drawTc();pop('pBot')};
+$('bgo').onclick=()=>go({t:'createbot',level:botLv,color:botCol,tc:tcSel});
+drawBot();
+$('blb').onclick=()=>{$('lbme').textContent='';$('lbl').textContent='Yükleniyor…';send({t:'lb'});pop('pLb')};
+function drawLb(m){
+ const L=$('lbl');L.textContent='';
+ $('lbme').textContent=m.me.n?'Senin Elo\'n: '+m.me.elo+' · Sıran: #'+m.me.rank+' · '+m.me.n+' puanlı maç':'Henüz puanlı maçın yok. Elo\'n: '+m.me.elo;
+ if(!m.list.length)L.append(el('p','mg','Henüz kimse puanlı maç oynamadı.'));
+ m.list.forEach((u,i)=>{const r=row((i+1)+'. '+u.u,u.w+' galibiyet · '+u.l+' yenilgi · '+u.d+' beraberlik');r.append(el('b','elo2',u.elo));if(u.me)r.classList.add('me');L.append(r)})}
 // --- süre seçimi
 const TCS=[[0,'Süresiz'],[180,'3 dk'],[300,'5 dk'],[600,'10 dk']];
 function drawTc(){for(const c of document.querySelectorAll('.tcs')){c.textContent='';
