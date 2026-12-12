@@ -6,7 +6,6 @@ const PUB = __dirname;
 const OK = new Set(['/index.html', '/chess.js']);
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8' };
 
-const BOT_IPS = new Set((process.env.BOT_IPS || '').split(',').map(s => s.trim()).filter(Boolean)); // ek: IP ile bot izni
 const BOT_MS = +process.env.BOT_MS || 3000;
 const ADMIN_USER = 'kwnan_1', ADMIN_KEY = process.env.ADMIN_KEY || '';
 const RURL = process.env.UPSTASH_REDIS_REST_URL, RTOK = process.env.UPSTASH_REDIS_REST_TOKEN, PERSIST = !!(RURL && RTOK);
@@ -106,7 +105,7 @@ function befriend(a, b) {
   if (!x.fr.includes(y.id)) x.fr.push(y.id); if (!y.fr.includes(x.id)) y.fr.push(x.id);
   saveDB(); pushSocial(a); pushSocial(b);
 }
-const canBot = ws => { const x = ws.user && DB.users[ws.user]; return !!(x && (x.admin || x.bot)) || BOT_IPS.has(ws.ip); };
+const canBot = ws => !!ws.user && botOk(ws.user); // yalnızca kwnan_1 (yönetici) ve onun onayladığı hesaplar
 
 function attach(ws, k, tok) {
   const me = DB.users[k];
@@ -122,7 +121,7 @@ function detach(ws) {
   const k = ws.user; if (!k) return;
   if (ws.room) { ws.room.socks.delete(ws); ws.room = null; }
   const s = online.get(k); if (s) { s.delete(ws); if (!s.size) { online.delete(k); presence(k); } }
-  ws.user = null; ws.pid = '';
+  ws.user = null; ws.pid = ''; ws.bot = false;
 }
 async function auth(ws, m) {
   const fail = msg => ws.send(JSON.stringify({ t: 'autherr', msg }));
@@ -226,17 +225,19 @@ function applyMove(r, f, t, pr) {
   r.st = n; r.hist.push(key(n)); push(r);
   return true;
 }
+const helper = r => [...r.socks].some(x => x.bot && canBot(x) && seatOf(r, x.pid) === r.st.t); // sırası gelen oyuncu için izinli bot yardımı açık mı
 function maybeBot(r) {
   if (r.busy || r.st.res) return;
   let level = 0;
-  if (r.bot) { if (r.st.t !== r.bot.seat) return; level = r.bot.level; } // bota karşı oyun: bot kendi sırasında oynar
-  else if (![...r.socks].some(x => x.bot && canBot(x) && seatOf(r, x.pid) === r.st.t)) return;
+  if (r.bot && r.st.t === r.bot.seat) level = r.bot.level; // bota karşı oyun: rakip bot kendi sırasında seviyesine göre oynar
+  else if (!helper(r)) return;                              // değilse yalnızca izinli hesabın bot yardımı oynar (tam güç)
   r.busy = true;
-  const st = r.st, t0 = Date.now();
+  const st = r.st, t0 = Date.now(), assist = !level;
   think(st, r.hist, [...r.moves], level).then(async mv => {
     await new Promise(z => setTimeout(z, Math.max(0, (level ? 450 : 700) - (Date.now() - t0))));
     r.busy = false;
     if (r.st !== st) return maybeBot(r);
+    if (assist && !helper(r)) return; // düşünürken izin/anahtar kapandıysa oynama
     if (mv) applyMove(r, mv[0], mv[1], mv[2]);
   });
 }
@@ -318,7 +319,7 @@ wss.on('connection', (ws, req) => {
       rooms.set(c, { st, w: wp, k: kp, nm: { [ws.pid]: ws.name, bot: 'Bot · Seviye ' + lv }, socks: new Set(), seen: Date.now(), hist: [key(st)], moves: [], chat: [], reps: new Map([[C.rkey(st), 1]]), rm: { w: false, b: false }, lo: { w: -1, b: -1 }, timer: null, busy: false, bot: { seat: mine === 'w' ? 'b' : 'w', level: lv } });
       return enter(ws, c);
     }
-    if (m.t === 'join') { pendInv.delete(k); ws.bot = !!m.bot; return enter(ws, String(m.code || '').replace(/\D/g, '').slice(0, 3)); }
+    if (m.t === 'join') { pendInv.delete(k); ws.bot = !!m.bot && canBot(ws); return enter(ws, String(m.code || '').replace(/\D/g, '').slice(0, 3)); }
     if (m.t === 'bot') { if (canBot(ws)) { ws.bot = !!m.on; if (ws.room) push(ws.room); } return; }
     if (m.t === 'leave') { if (ws.room) { ws.room.socks.delete(ws); ws.room = null; } return; }
     const r = ws.room; if (!r) return;
