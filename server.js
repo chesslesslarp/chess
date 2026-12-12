@@ -346,8 +346,6 @@ wss.on('connection', (ws, req) => {
       const opp = seat === 'w' ? 'b' : 'w';
       if (st.dr === opp) return acceptDraw(r); // ikisi de teklif etti
       if (st.dr === seat) return;
-      if (r.bot) return gnote(ws, 'Bot beraberliği kabul etmez.');
-      if ([...r.socks].some(x => x.bot && canBot(x) && seatOf(r, x.pid) === opp)) return gnote(ws, 'Bot beraberlik kabul etmez.');
       if (st.pl <= r.lo[seat]) return gnote(ws, 'Her hamlede en fazla bir kez teklif edebilirsin.');
       r.lo[seat] = st.pl; st.dr = seat; push(r);
     } else if (m.t === 'drawyes' && seat && !st.res && st.dr && st.dr !== seat) {
