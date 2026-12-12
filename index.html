@@ -64,7 +64,7 @@ header{width:100%;display:flex;align-items:center;justify-content:space-between}
 .pl.on i{background:var(--gold);border-color:var(--gold);box-shadow:0 0 0 4px rgba(240,180,41,.28)}
 #bw{width:100%;padding:6px;border-radius:22px;box-sizing:border-box;background:linear-gradient(145deg,rgba(255,225,160,.35),rgba(255,225,160,.07));border:1px solid var(--gbd);box-shadow:inset 0 1px 0 var(--ghi),0 14px 34px var(--gsh)}
 #board{display:grid;grid-template-columns:repeat(8,1fr);grid-template-rows:repeat(8,1fr);width:100%;aspect-ratio:1;border-radius:15px;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
-.sq{min-width:0;min-height:0;overflow:hidden;display:flex;align-items:center;justify-content:center;font:calc((min(94vw,480px) - 14px)/8*.8)/1 "Segoe UI Symbol","Noto Sans Symbols 2","DejaVu Sans",serif;position:relative;cursor:pointer}
+.sq{min-width:0;min-height:0;overflow:visible;display:flex;align-items:center;justify-content:center;font:calc((min(94vw,480px) - 14px)/8*.8)/1 "Segoe UI Symbol","Noto Sans Symbols 2","DejaVu Sans",serif;position:relative;cursor:pointer}
 .sq.l{background:var(--l)}.sq.d{background:var(--d)}
 .sq.last::before,.sq.sel::before,.sq.chk::before{content:"";position:absolute;inset:0}
 .sq.last::before{background:rgba(240,180,41,.5)}
@@ -74,7 +74,31 @@ header{width:100%;display:flex;align-items:center;justify-content:space-between}
 .sq.tg.cap::after{width:92%;height:92%;background:none;border:5px solid rgba(22,33,43,.35)}
 .sq b{position:absolute;font:600 10px/1 system-ui,sans-serif;opacity:.55;pointer-events:none;color:#3a2412}
 .sq b.rk{top:3px;left:3px}.sq b.fl{bottom:3px;right:3px}
-.sq span{position:relative;z-index:1;pointer-events:none}
+.sq span{position:relative;z-index:1;pointer-events:none;transition:transform .18s cubic-bezier(.2,.9,.3,1.35),filter .18s;will-change:transform}
+.sq.sel span{transform:scale(1.14) translateY(-3%);filter:drop-shadow(0 4px 5px rgba(0,0,0,.45))}
+.sq .gh{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;z-index:0;pointer-events:none}
+.sq.last::before{animation:fadeIn .35s ease-out}
+.sq.sel::before{animation:fadeIn .15s ease-out}
+.sq.tg::after{animation:dotIn .2s cubic-bezier(.2,.9,.3,1.4) both}
+.sq.chk::before{animation:chkP 1.2s ease-in-out infinite}
+.sq:active span{transform:scale(1.06)}
+.bump{animation:bump .42s cubic-bezier(.2,.9,.3,1.3)}
+.clk.low.run{animation:lowP 1s ease-in-out infinite}
+main:not([hidden]){animation:scrIn .32s ease-out both}
+.sheet:not([hidden]){animation:sheetIn .3s cubic-bezier(.2,.9,.3,1.1) both}
+#ov:not([hidden]),#pr:not([hidden]){animation:fadeIn .22s ease-out both}
+#dbar:not([hidden]){animation:slideDn .3s cubic-bezier(.2,.9,.3,1.1) both}
+button{transition:transform .08s,filter .15s,background .2s,opacity .2s}
+button:not(:disabled):hover{filter:brightness(1.07)}
+@keyframes fadeIn{from{opacity:0}}
+@keyframes dotIn{from{transform:scale(.2);opacity:0}}
+@keyframes chkP{50%{opacity:.55}}
+@keyframes bump{0%{transform:scale(.9);opacity:.3}60%{transform:scale(1.06)}100%{transform:none;opacity:1}}
+@keyframes lowP{50%{opacity:.55;transform:scale(1.07)}}
+@keyframes scrIn{from{opacity:0;transform:translateY(10px)}}
+@keyframes sheetIn{from{opacity:0;transform:translateY(18px) scale(.97)}}
+@keyframes slideDn{from{opacity:0;transform:translateY(-10px)}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
 .w{color:var(--pw);text-shadow:0 0 2px #000,0 1px 2px rgba(0,0,0,.55)}
 .k{color:var(--pb);text-shadow:0 0 1px rgba(255,255,255,.5)}
 button.sw{padding:5px 7px 5px 14px;border-radius:999px;color:var(--fg);font-weight:600;background:var(--gbg);border:1px solid var(--gbd);box-shadow:inset 0 1px 0 var(--ghi)}
@@ -212,6 +236,7 @@ const PG={k:'♚',q:'♛',r:'♜',b:'♝',n:'♞',p:'♟'},NM={w:'Beyaz',b:'Siya
 let tok='';try{tok=localStorage.tok||''}catch(e){}
 let ws,authed=false,acct=null,friends=[],reqs=[],persist=true,mode='l',inviteQ=null,inv=null,linkMsg=false;
 let ck={tc:0,tm:null,ts:null,t:'w',on:false},off=0,rmS={},promoQ=null,tcSel=0,ft=0;
+let prevB=null;const RM=matchMedia('(prefers-reduced-motion:reduce)');
 let st=null,me=null,code='',hasOpp=false,names={w:'',b:''},sel=null,tg=[],pending=null,bot,last=Date.now(),flip=null,sq=[],cache=[];
 const say=t=>$('msg').textContent=t;
 function pop(id){$('ov').hidden=!id;for(const p of document.querySelectorAll('.sheet'))p.hidden=p.id!==id}
@@ -322,7 +347,7 @@ setInterval(()=>{if(ws&&ws.readyState===1){if(Date.now()-last>40000)ws.close();e
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){if(!ws||ws.readyState>1)connect();else send({t:'ping'})}});
 addEventListener('online',()=>{if(!ws||ws.readyState>1)connect()});
 function build(){
- const B=$('board');B.innerHTML='';sq=[];cache=[];
+ const B=$('board');B.innerHTML='';sq=[];cache=[];prevB=null;
  for(let n=0;n<64;n++){const i=flip?63-n:n,d=document.createElement('div');d.dataset.i=i;
   if(n%8===0)d.insertAdjacentHTML('beforeend','<b class="rk">'+(8-(i>>3))+'</b>');
   if(n>55)d.insertAdjacentHTML('beforeend','<b class="fl">'+'abcdefgh'[i&7]+'</b>');
@@ -335,12 +360,37 @@ function paint(){
   if(tg.includes(i))k+=p!=='.'?' tg cap':' tg';
   if(p!=='.')k+=col(p)==='b'?' k':' w';
   if(cache[i]===k)continue;cache[i]=k;
-  const d=sq[i];d.className=k;d.lastChild.textContent=p==='.'?'':PG[p.toLowerCase()]+'\uFE0E'}}
+  const d=sq[i];d.className=k;d.lastChild.textContent=p==='.'?'':PG[p.toLowerCase()]+'\uFE0E'}
+ if(prevB&&prevB!==st.b)animMove(prevB);
+ prevB=st.b}
+// --- hamle animasyonu: taş kayar, alınan taş söner, rokta kale de kayar
+function animMove(pb){
+ const[f,t]=st.last;if(f<0||RM.matches)return;
+ let n=0;for(let i=0;i<64;i++)if(pb[i]!==st.b[i])n++;
+ if(n<2||n>4||pb[f]==='.'||st.b[f]!=='.'||st.b[t]==='.')return; // tek hamlelik fark değilse (yeniden bağlanma, yeni oyun) animasyon yok
+ const slide=(a,b,extra)=>{
+  const A=sq[a].getBoundingClientRect(),Q=sq[b].getBoundingClientRect(),s=sq[b].lastChild;
+  const dx=A.left-Q.left,dy=A.top-Q.top,dur=Math.round(Math.min(340,150+Math.hypot(dx,dy)/Q.width*34));
+  s.getAnimations().forEach(x=>x.cancel());s.style.zIndex=4;
+  const an=s.animate([{transform:'translate('+dx+'px,'+dy+'px)'},{transform:'none'}],{duration:dur,easing:'cubic-bezier(.22,.8,.24,1)'});
+  an.onfinish=an.oncancel=()=>{s.style.zIndex=''};
+  if(extra)s.animate([{transform:'scale(1)'},{transform:'scale(1.4)'},{transform:'scale(1)'}],{duration:320,delay:dur,easing:'ease-out'})};
+ const promo=pb[f].toLowerCase()==='p'&&st.b[t].toLowerCase()!=='p';
+ slide(f,t,promo);
+ let castle=false;
+ if(pb[f].toLowerCase()==='k'&&Math.abs(t-f)===2){castle=true;t>f?slide(f+3,f+1):slide(f-4,f-1)}
+ // alınan taş (en passant dahil) hayalet olarak solar
+ for(let i=0;i<64;i++){if(i===f||pb[i]==='.'||pb[i]===st.b[i])continue;
+  if(castle&&(i===f+3||i===f-4))continue;
+  const g=document.createElement('span');g.className='gh '+(col(pb[i])==='b'?'k':'w');g.textContent=PG[pb[i].toLowerCase()]+'\uFE0E';
+  sq[i].prepend(g);
+  g.animate([{opacity:1,transform:'scale(1)'},{opacity:0,transform:'scale(.5) rotate(10deg)'}],{duration:340,easing:'ease-out',fill:'forwards'}).onfinish=()=>g.remove()}}
 function label(c){const n=names[c]||(c==='b'&&!hasOpp?'rakip bekleniyor…':'');return NM[c]+': '+n+(c===me?' (sen)':'')}
 function render(){
  const chk=!st.res&&inChk(st),mc=me||'w',oc=mc==='w'?'b':'w';
  $('cc').textContent=code;
- $('st').textContent=st.res||((st.t===me?'Sıra sende':'Sıra: '+NM[st.t])+(chk?' — şah!':''));
+ const stx=st.res||((st.t===me?'Sıra sende':'Sıra: '+NM[st.t])+(chk?' — şah!':''));
+ if($('st').textContent!==stx){$('st').textContent=stx;const e=$('st');e.classList.remove('bump');void e.offsetWidth;e.classList.add('bump')}
  const live=!!me&&hasOpp&&!st.res;
  let sub=hasOpp?'':'Rakip bekleniyor — kodu ya da bağlantıyı gönder.';
  if(hasOpp&&st.res&&rmS[oc]&&!rmS[mc])sub='Rakip rövanş istiyor.';
