@@ -245,6 +245,7 @@ function enter(ws, code) {
   ws.room = r; ws.code = code; r.socks.add(ws);
   if (seatOf(r, ws.pid)) r.nm[ws.pid] = ws.name;
   push(r);
+  ws.send(JSON.stringify({ t: 'chathist', code, list: r.chat })); // sohbet geçmişi
 }
 
 wss.on('connection', (ws, req) => {
@@ -298,7 +299,7 @@ wss.on('connection', (ws, req) => {
       do { c = String(Math.floor(Math.random() * 1000)).padStart(3, '0'); } while (rooms.has(c));
       const tc = [180, 300, 600].includes(m.tc | 0) ? m.tc | 0 : 0;
       const st = C.fresh(ws.pid, tc);
-      rooms.set(c, { st, w: ws.pid, k: '', nm: {}, socks: new Set(), seen: Date.now(), hist: [key(st)], moves: [], reps: new Map([[C.rkey(st), 1]]), rm: { w: false, b: false }, lo: { w: -1, b: -1 }, timer: null, busy: false });
+      rooms.set(c, { st, w: ws.pid, k: '', nm: {}, socks: new Set(), seen: Date.now(), hist: [key(st)], moves: [], chat: [], reps: new Map([[C.rkey(st), 1]]), rm: { w: false, b: false }, lo: { w: -1, b: -1 }, timer: null, busy: false });
       return enter(ws, c);
     }
     if (m.t === 'join') { pendInv.delete(k); ws.bot = !!m.bot; return enter(ws, String(m.code || '').replace(/\D/g, '').slice(0, 3)); }
@@ -310,6 +311,17 @@ wss.on('connection', (ws, req) => {
       const f = m.from | 0, t = m.to | 0, pr = /^[qrbn]$/.test(m.promo) ? m.promo : 'q';
       if (!seat || st.res || seat !== st.t || f < 0 || f > 63 || !applyMove(r, f, t, pr))
         ws.send(view(r, ws)); // istemci geride kaldıysa güncel durumu geri gönder
+    } else if (m.t === 'chat' && seat) {
+      const text = String(m.text == null ? '' : m.text).replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200);
+      if (!text) return;
+      const now = Date.now();
+      ws.ct = (ws.ct || []).filter(x => now - x < 10000);
+      if (ws.ct.length >= 8) return gnote(ws, 'Çok hızlı yazıyorsun, biraz bekle.');
+      ws.ct.push(now);
+      const msg = { s: seat, n: ws.name, x: text, ts: now };
+      r.chat.push(msg); if (r.chat.length > 50) r.chat.shift();
+      r.seen = now;
+      for (const w of r.socks) w.send(JSON.stringify({ t: 'chat', code: ws.code, m: msg }));
     } else if (m.t === 'resign' && seat && !st.res) {
       stop(st); st.dr = '';
       st.res = who(r, seat === 'w' ? 'b' : 'w') + ' kazandı — rakip teslim oldu.'; push(r);

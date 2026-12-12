@@ -108,6 +108,21 @@ button.sw{padding:5px 7px 5px 14px;border-radius:999px;color:var(--fg);font-weig
 .sw[aria-checked=true] .tr{background:linear-gradient(180deg,#4bd873,#2fa955)}
 .sw[aria-checked=true] .tr::after{transform:translateX(22px)}
 .pl span{flex:1;min-width:0}
+#chat{padding:10px;gap:0}
+#cht{width:100%;justify-content:flex-start}
+#cht .chev{margin-left:auto;transition:transform .2s}#chat.open .chev{transform:rotate(180deg)}
+.bdg{background:#e5484d;color:#fff;border-radius:999px;font:700 12px/1 system-ui,sans-serif;padding:3px 7px;animation:bump .4s}
+#chbody{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+#chbody:not([hidden]){animation:slideDn .25s ease-out both}
+#chl{max-height:170px;min-height:44px;overflow:auto;display:flex;flex-direction:column;gap:6px;padding:2px;overscroll-behavior:contain}
+.cm{max-width:82%;padding:7px 11px;border-radius:14px;font-size:15px;line-height:1.3;word-break:break-word;animation:msgIn .22s ease-out}
+.cm small{display:block;font-size:11px;opacity:.65;margin-bottom:1px}
+.cm.me{align-self:flex-end;background:var(--gd);color:#2b1a08;border-bottom-right-radius:4px}
+.cm.op{align-self:flex-start;background:var(--gbg);border:1px solid var(--gbd);border-bottom-left-radius:4px}
+.chempty{color:var(--mute);font-size:13px;text-align:center;padding:8px}
+.qk{display:flex;gap:6px;flex-wrap:wrap}
+#chrow{gap:8px}#chi{flex:1;min-width:0;font-size:16px}
+@keyframes msgIn{from{opacity:0;transform:translateY(6px) scale(.96)}}
 #inb{position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 10px);width:min(92vw,420px);z-index:9;padding:14px;border-radius:18px;display:flex;flex-direction:column;gap:10px;border:1px solid var(--gold);box-shadow:0 10px 40px rgba(0,0,0,.55);animation:inbIn .35s cubic-bezier(.2,.9,.3,1.2) both,inbPulse 1.6s ease-in-out .4s 3}
 #inb .it{display:flex;align-items:center;gap:10px;font-weight:700;font-size:16px}
 #inb .row button{flex:1}
@@ -128,6 +143,8 @@ button.sw{padding:5px 7px 5px 14px;border-radius:999px;color:var(--fg);font-weig
 <symbol id="i-users" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8.5" r="3.2"/><path d="M3 19c.3-3 2.7-5 6-5s5.7 2 6 5"/><path d="M16 5.6a3 3 0 0 1 0 5.8M18 14.3c1.7.6 2.8 2.2 3 4.7"/></g></symbol>
 <symbol id="i-userplus" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="8.5" r="3.2"/><path d="M3.5 19c.4-3 2.9-5 6.5-5 1.2 0 2.3.2 3.2.7"/><path d="M18 14v6M15 17h6"/></g></symbol>
 <symbol id="i-bell" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15z"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0"/></g></symbol>
+<symbol id="i-chat" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-7l-4 3.5V17H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/></g></symbol>
+<symbol id="i-chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
 <symbol id="i-copy" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5.5 15V7A2.5 2.5 0 0 1 8 4.5h8"/></g></symbol>
 <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
 <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
@@ -166,6 +183,14 @@ button.sw{padding:5px 7px 5px 14px;border-radius:999px;color:var(--fg);font-weig
  <div class="pl glass" id="top"><i></i><span></span><b class="clk" id="ctop" hidden></b></div>
  <div id="bw"><div id="board"></div></div>
  <div class="pl glass" id="bot"><i></i><span></span><b class="clk" id="cbot" hidden></b></div>
+ <div class="card glass" id="chat">
+  <button class="sec" id="cht" aria-expanded="false"><svg class="ic"><use href="#i-chat"/></svg>Sohbet<b class="bdg" id="chb" hidden></b><svg class="ic chev"><use href="#i-chev"/></svg></button>
+  <div id="chbody" hidden>
+   <div id="chl" aria-live="polite"></div>
+   <div class="qk" id="chq"><button class="sec sm">👍</button><button class="sec sm">Güzel hamle!</button><button class="sec sm">İyi oyundu</button><button class="sec sm">Acele et 😄</button></div>
+   <div class="row" id="chrow"><input id="chi" maxlength="200" placeholder="Mesaj yaz…" autocomplete="off" enterkeyhint="send"><button class="sm" id="chs">Gönder</button></div>
+  </div>
+ </div>
  <div class="row" id="ctl"><button class="sec" id="rs">Teslim ol</button><button class="sec" id="dr">Beraberlik teklif et</button><button class="sec" id="rst">Yeniden başlat</button><button class="sec" id="cp">Bağlantıyı kopyala</button>
   <button class="sw glass" id="sw" role="switch" aria-checked="false" hidden><span class="row" style="gap:6px"><svg class="ic"><use href="#i-bot"/></svg>Bot</span><span class="tr"></span></button></div>
 </main>
@@ -236,6 +261,7 @@ const PG={k:'♚',q:'♛',r:'♜',b:'♝',n:'♞',p:'♟'},NM={w:'Beyaz',b:'Siya
 let tok='';try{tok=localStorage.tok||''}catch(e){}
 let ws,authed=false,acct=null,friends=[],reqs=[],persist=true,mode='l',inviteQ=null,inv=null,linkMsg=false;
 let ck={tc:0,tm:null,ts:null,t:'w',on:false},off=0,rmS={},promoQ=null,tcSel=0,ft=0;
+let chatOpen=false,chatCode='',unread=0;
 let prevB=null;const RM=matchMedia('(prefers-reduced-motion:reduce)');
 let st=null,me=null,code='',hasOpp=false,names={w:'',b:''},sel=null,tg=[],pending=null,bot,last=Date.now(),flip=null,sq=[],cache=[];
 const say=t=>$('msg').textContent=t;
@@ -265,7 +291,10 @@ function connect(){
    case'invited':showInv(m);return;
    case'err':code='';inviteQ=null;pop('pPlay');say(m.msg);return;
    case'gnote':flash(m.msg);return;
+   case'chathist':if(m.code===code){chatCode=m.code;chatSet(m.list)}return;
+   case'chat':if(m.code!==code)return;chatAdd(m.m);if(m.m.s!==me&&!chatOpen)setUnread(unread+1);return;
    case'state':{const same=st&&m.st.b===st.b&&m.st.t===st.t;st=m.st;me=m.seat;code=m.code;hasOpp=m.hasOpp;names=m.names;bot=m.bot;
+    if(m.code!==chatCode){chatCode=m.code;chatSet([]);setUnread(0)}
     ck={tc:st.tc||0,tm:st.tm,ts:st.ts,t:st.t,on:!!(st.tc&&st.ts!=null&&!st.res)};off=m.now-Date.now();rmS=m.rm||{};
     if(promoQ&&(!same||st.res))closePromo();
     if(inv&&inv.code===code)hideInv();
@@ -391,6 +420,7 @@ function render(){
  $('cc').textContent=code;
  const stx=st.res||((st.t===me?'Sıra sende':'Sıra: '+NM[st.t])+(chk?' — şah!':''));
  if($('st').textContent!==stx){$('st').textContent=stx;const e=$('st');e.classList.remove('bump');void e.offsetWidth;e.classList.add('bump')}
+ $('chrow').hidden=!me;$('chq').hidden=!me;
  const live=!!me&&hasOpp&&!st.res;
  let sub=hasOpp?'':'Rakip bekleniyor — kodu ya da bağlantıyı gönder.';
  if(hasOpp&&st.res&&rmS[oc]&&!rmS[mc])sub='Rakip rövanş istiyor.';
@@ -436,6 +466,25 @@ function tick(){
   e.textContent=fmt(ms);e.className='clk'+(run?' run':'')+(ms<30000?' low':'')}}
 setInterval(tick,250);
 function flash(t){$('sub').textContent=t;clearTimeout(ft);ft=setTimeout(()=>{if(st)render()},2500)}
+// --- sohbet
+function chatAdd(m){
+ const L=$('chl'),e=L.querySelector('.chempty');if(e)e.remove();
+ const mine=m.s===me,d=document.createElement('div');d.className='cm '+(mine?'me':'op');
+ if(!mine){const n=document.createElement('small');n.textContent=m.n||'Rakip';d.append(n)}
+ d.append(document.createTextNode(m.x));L.append(d);
+ while(L.children.length>60)L.firstChild.remove();
+ L.scrollTop=L.scrollHeight}
+function chatSet(list){
+ const L=$('chl');L.textContent='';
+ if(!list.length){const e=document.createElement('div');e.className='chempty';e.textContent='Henüz mesaj yok.';L.append(e)}
+ for(const m of list)chatAdd(m)}
+function setUnread(n){unread=n;const b=$('chb');b.hidden=!n;b.textContent=n>9?'9+':n}
+function chatSend(t){t=(t||'').trim();if(!t||!me)return;if(send({t:'chat',text:t.slice(0,200)}))$('chi').value=''}
+$('cht').onclick=()=>{chatOpen=!chatOpen;$('chat').classList.toggle('open',chatOpen);$('chbody').hidden=!chatOpen;$('cht').setAttribute('aria-expanded',chatOpen);if(chatOpen){setUnread(0);const L=$('chl');L.scrollTop=L.scrollHeight}};
+$('chs').onclick=()=>chatSend($('chi').value);
+$('chi').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();chatSend($('chi').value)}});
+for(const b of $('chq').children)b.onclick=()=>chatSend(b.textContent);
+chatSet([]);
 // --- süre seçimi
 const TCS=[[0,'Süresiz'],[180,'3 dk'],[300,'5 dk'],[600,'10 dk']];
 function drawTc(){for(const c of document.querySelectorAll('.tcs')){c.textContent='';
